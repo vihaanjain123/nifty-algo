@@ -219,7 +219,26 @@ def back(path, msg, ok=True):
 
 
 # ---------------------------------------------------------------- pages
+def _tour_now(a):
+    """One plain sentence for the "what would it do right now" step of the 60-second tour."""
+    if not a:
+        return "The algorithm is still warming up - it needs about 420 hourly candles before it can read the market."
+    if a["side"] == "HOLD":
+        return (f"Right now: Hold. Only {a['passed']} of the six checks for a {a['lean'].lower()} pass, "
+                f"so the algorithm stays in cash rather than guess.")
+    verb = "buy" if a["side"] == "LONG" else "short"
+    return (f"Right now: all six checks line up for a {verb}, with a signal strength of {a['strength']}/100 - "
+            f"so the algorithm would put {a['alloc_pct']}% of its capital to work.")
+
+
 @app.route("/")
+def home():
+    a = run_check()
+    return render_template("home.html", title="NiftyAlgo", active="home", a=a,
+                           candlestick_def=lc.GLOSSARY["Candlestick"][0], tour_now=_tour_now(a))
+
+
+@app.route("/dashboard")
 def dashboard():
     a = run_check()
     df, _ = core.get_data()

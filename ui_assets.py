@@ -74,6 +74,18 @@ main{padding:46px 0 30px}
 .banner a{color:inherit;font-weight:700}
 .banner.quiet{border-style:solid;color:var(--muted);background:transparent}
 
+/* ---- landing page ---- */
+.hero-landing{max-width:62ch}
+.eyebrow{color:var(--sand);font-weight:700;text-transform:uppercase;letter-spacing:.08em;font-size:.78rem;margin-bottom:.6em}
+.hero-landing h1{font-size:clamp(1.9rem,4.4vw,2.9rem);margin-bottom:.35em}
+.cond-mini{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--rule);font-weight:600;font-size:.92rem}
+.cond-mini:last-of-type{border-bottom:0}
+.card.cta{display:block;text-decoration:none;color:var(--text);transition:transform .08s}
+.card.cta:hover{transform:translateY(-2px)}
+.card.cta h3{margin-bottom:.3em}
+.card.cta.featured{background:var(--sand);color:var(--ink);border-color:var(--sand)}
+.card.cta.featured .muted{color:var(--ink);opacity:.85}
+
 /* ---- hero verdict ---- */
 .verdict{font-family:var(--serif);font-weight:760;font-size:clamp(4.4rem,12vw,9rem);line-height:.88;letter-spacing:-.045em;margin:.1em 0 .18em;font-variation-settings:"opsz" 144;animation:rise .7s cubic-bezier(.2,.8,.2,1) both}
 .verdict.long{color:var(--buy)} .verdict.short{color:var(--short)} .verdict.hold{color:var(--hold)}

@@ -1,7 +1,7 @@
 """Page templates for NiftyAlgo (Jinja, held in a dict so the app needs no template folder)."""
 
-NAV = [("/", "Dashboard", "dashboard"), ("/practice", "Practice", "practice"), ("/learn", "Learn", "learn"),
-       ("/settings", "Settings", "settings")]
+NAV = [("/", "Home", "home"), ("/dashboard", "Dashboard", "dashboard"), ("/practice", "Practice", "practice"),
+       ("/learn", "Learn", "learn"), ("/settings", "Settings", "settings")]
 
 TEMPLATES = {}
 
@@ -43,7 +43,7 @@ TEMPLATES["base.html"] = r"""<!doctype html>
   {% block content %}{% endblock %}
 </div></main>
 <footer><div class="wrap">
-  <p>{{ DISCLAIMER }} Educational only, not financial advice.</p>
+  <p>{{ DISCLAIMER }}</p>
   <p>Practice money is not real money. Nothing here is a recommendation to buy or sell.</p>
   <p class="credit">NiftyAlgo &middot; Vihaan Jain &middot; IB MYP Personal Project 2026 &middot;
     <a href="https://github.com/vihaanjain123/nifty-algo">Source on GitHub</a></p>
@@ -56,6 +56,77 @@ TEMPLATES["base.html"] = r"""<!doctype html>
 {% block scripts %}{% endblock %}
 </body>
 </html>
+"""
+
+TEMPLATES["home.html"] = r"""{% extends "base.html" %}
+{% block content %}
+<section class="hero-landing">
+  <p class="eyebrow">NIFTY 50 trading-algorithm demo &middot; IB MYP Personal Project</p>
+  <h1>Watch a rule-based algorithm trade the NIFTY 50 live &mdash; then try to beat it yourself.</h1>
+  <p class="lede">Built for anyone, not just traders: every check below is written in plain words, and nothing here ever risks real money.</p>
+</section>
+
+{% if not a %}
+  <div class="card offset" style="max-width:640px">
+    <h2>Warming up</h2>
+    <p>The algorithm needs about 420 hourly candles before it can read the market. Refresh in a minute, or check your internet connection.</p>
+  </div>
+{% else %}
+<section class="bento section-gap">
+  <div class="s7">
+    <p class="muted">Right now &mdash; NIFTY 50 at {{ '{:,.2f}'.format(a.price) }}, hourly candle of {{ a.time_short }}</p>
+    <div class="verdict {{ a.css }}" role="status">{{ a.label }}.</div>
+    <p class="lede">
+      {% if a.side == 'HOLD' %}{{ a.passed }} of 6 checks pass for a {{ a.lean|lower }}, so the algorithm is waiting.
+      {% elif a.side == 'LONG' %}All six checks line up for a long. The algorithm would buy now.
+      {% else %}All six checks line up for a short. The algorithm would short now.{% endif %}
+    </p>
+  </div>
+  <aside class="s5 card offset">
+    <h3>The six checks, right now</h3>
+    {% for c in a.conditions %}
+    <div class="cond-mini"><span class="mark {{ 'ok' if c.ok else 'no' }}">{{ '✓' if c.ok else '✗' }}</span> {{ c.title }}</div>
+    {% endfor %}
+    <a class="btn small ghost" href="/dashboard" style="margin-top:14px">See the full dashboard</a>
+  </aside>
+</section>
+{% endif %}
+
+<section class="section-gap">
+  <h2>The 60-second tour</h2>
+  <div class="bento">
+    <div class="s3 card tight"><h4>1. What's a candlestick?</h4><p class="small">{{ candlestick_def }}</p></div>
+    <div class="s3 card tight"><h4>2. What are the six checks?</h4><p class="small">Each hour the algorithm checks the big trend, two moving averages, momentum ({{ t('RSI') }}), the newest candle, and whether the market is trending or just choppy. All six have to agree before it trades.</p></div>
+    <div class="s3 card tight"><h4>3. What would it do right now?</h4><p class="small">{{ tour_now }}</p></div>
+    <div class="s3 card tight"><h4>4. How do I try it?</h4><p class="small">Read <a href="/learn">Learn</a> for the full glossary, or jump straight into <a href="/practice#replay">Replay</a> and trade a hidden stretch of real market hours against the algorithm.</p></div>
+  </div>
+</section>
+
+<section class="section-gap">
+  <h2>Try it yourself</h2>
+  <div class="bento">
+    <a class="s3 card cta" href="/dashboard"><h3>Dashboard</h3><p class="small muted">The live signal, chart and the algorithm's own account.</p></a>
+    <a class="s3 card cta" href="/learn"><h3>Learn</h3><p class="small muted">Eight short lessons, a candlestick guide, a glossary and a quiz.</p></a>
+    <a class="s3 card cta" href="/practice"><h3>Practice</h3><p class="small muted">Buy and sell real stocks with Rs1,00,000 of virtual money.</p></a>
+    <a class="s3 card cta featured" href="/practice#replay"><h3>Replay &mdash; beat the algorithm</h3><p class="small">Trade a hidden stretch of real market hours, one at a time, against the same rules behind the dashboard.</p></a>
+  </div>
+</section>
+
+<section class="section-gap">
+  <h2>How I tested it</h2>
+  <p class="lede"><b>Educational only, not financial advice.</b></p>
+  <p>In a locked three-period test across 25 liquid NIFTY stocks (training, then validation, then one look at a final period the rules had never seen &mdash; see <code>backtest_multi.py</code>), <b>no setting of these rules was profitable after realistic trading costs</b> (0.03% per side). That's the headline finding of this project, not a footnote: it's easy to tune a strategy until it looks good on old data, and hard to make it hold up on new data. These rules didn't.</p>
+  <p class="muted small">A simpler single-instrument backtest on the NIFTY 50 itself (see <code>results_summary.txt</code>) shows a similar pattern: +2.87% in training versus +10.08% for simply buying and holding, then +0.84% in testing versus &minus;10.76% for buy-and-hold &mdash; sometimes avoiding the worst of a falling market, never reliably beating it.</p>
+  <p>The Learn page's <a href="/learn#backtest">backtesting lesson</a> explains why this happens, and why a negative result like this is still a useful one.</p>
+</section>
+
+<section class="section-gap">
+  <h2>About the project</h2>
+  <p><b>Learning goal:</b> understand how rule-based trading systems are actually tested, and why a strategy that looks good on past data can still fail on data it has never seen.</p>
+  <p><b>Product goal:</b> a dashboard a non-trader can understand in under a minute, plus a hands-on way to feel what the algorithm feels &mdash; Practice and the Replay mode above.</p>
+  <p class="muted small">It started in June 2026 as small daily scripts (kept in <code>archive/</code> for the record), then a first full ruleset and early backtests that looked promising &mdash; until a proper train/test split exposed overfitting. An early attempt to deploy on Render failed over a Python version mismatch, the schedule slipped more than once, and the app was eventually rebuilt from scratch into the version running here.</p>
+</section>
+{% endblock %}
 """
 
 TEMPLATES["dashboard.html"] = r"""{% extends "base.html" %}
