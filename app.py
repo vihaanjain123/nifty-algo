@@ -393,12 +393,28 @@ def handle_error(e):
                 "or unreachable. Try refreshing in a few seconds."), 500
 
 
-if __name__ == "__main__":
+_scheduler_started = False
+
+
+def start_scheduler():
+    """Starts the hourly check once. Runs at import time so it works the same under
+    `python app.py` and under gunicorn (which never executes `if __name__ == "__main__"`).
+    Guarded so a second import, or a stray reload, can't start a second scheduler - run the
+    Procfile's single worker, not several, or each worker would still get its own."""
+    global _scheduler_started
+    if _scheduler_started:
+        return
+    _scheduler_started = True
     scheduler.add_job(scheduled_check, "interval", hours=1, id="hourly")
     schedule_daily()
     scheduler.start()
     print("Scheduler started: checking the NIFTY signal every hour")
     threading.Thread(target=scheduled_check, daemon=True).start()
+
+
+start_scheduler()
+
+if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
     print(f"NiftyAlgo is running at http://127.0.0.1:{port}")
     app.run(debug=False, port=port, host="0.0.0.0")
