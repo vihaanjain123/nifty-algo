@@ -3,8 +3,8 @@
 CSS = r"""
 :root{
   --ink:#ffffff; --bark:#ffffff; --bark2:#f2f5f9; --rule:#e4e8ef;
-  --text:#1a2129; --muted:#6b7684; --sand:#3772c4; --sand-deep:#d7e6f7;
-  --buy:#17a673; --short:#e5484d; --hold:#6b7684; --focus:#1d5fc2;
+  --text:#1a2129; --muted:#4b5768; --sand:#3772c4; --sand-deep:#d7e6f7;
+  --buy:#128a5e; --short:#d33034; --hold:#4b5768; --focus:#1d5fc2;
   --radius:10px; --radius-sm:6px;
   --shadow:0 1px 2px rgba(16,24,40,.04), 0 1px 3px rgba(16,24,40,.08);
   --serif:-apple-system,system-ui,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
@@ -234,8 +234,8 @@ JS_COMMON = r"""
 const NA = (function(){
   // Two chart palettes so Plotly (which needs real colour strings, not CSS variables) still
   // looks right in dark mode. isDark() is read once per page load, when each chart is drawn.
-  const LIGHT = {ink:'#ffffff', bark:'#ffffff', rule:'#e4e8ef', text:'#1a2129', muted:'#6b7684', sand:'#3772c4',
-                 buy:'#17a673', short:'#e5484d', hold:'#6b7684', saffron:'#e8a33d'};
+  const LIGHT = {ink:'#ffffff', bark:'#ffffff', rule:'#e4e8ef', text:'#1a2129', muted:'#4b5768', sand:'#3772c4',
+                 buy:'#128a5e', short:'#d33034', hold:'#4b5768', saffron:'#e8a33d'};
   const DARK = {ink:'#0d1117', bark:'#151b23', rule:'#2b333e', text:'#eef2f7', muted:'#99a3b1', sand:'#5b9df5',
                 buy:'#39d98a', short:'#ff6b6b', hold:'#99a3b1', saffron:'#f0b94d'};
   function isDark(){
