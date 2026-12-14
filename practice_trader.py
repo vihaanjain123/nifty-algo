@@ -26,9 +26,12 @@ SAMPLE_PRICES = {"^NSEI": 24000, "LAURUSLABS.NS": 950, "TI.NS": 520, "NRBBEARING
                  "INFY.NS": 1500, "ITC.NS": 410, "BHARTIARTL.NS": 1950}
 
 
+NETWORK_TIMEOUT = 10  # seconds - fail fast on bad venue wifi instead of hanging a request
+
+
 def _fetch_price(ticker):
     try:
-        df = yf.download(ticker, period="5d", interval="1d", progress=False)
+        df = yf.download(ticker, period="5d", interval="1d", progress=False, timeout=NETWORK_TIMEOUT)
         if hasattr(df.columns, "get_level_values"):
             df.columns = df.columns.get_level_values(0)
         price = float(df["Close"].dropna().iloc[-1])
@@ -41,7 +44,7 @@ def _fetch_all():
     out = {}
     try:
         df = yf.download(list(SYMBOLS.values()), period="5d", interval="1d", progress=False,
-                         group_by="ticker", threads=True)
+                         group_by="ticker", threads=True, timeout=NETWORK_TIMEOUT)
         for name, t in SYMBOLS.items():
             try:
                 out[name] = (round(float(df[t]["Close"].dropna().iloc[-1]), 2), False)

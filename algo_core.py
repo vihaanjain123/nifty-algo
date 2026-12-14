@@ -8,6 +8,7 @@ see in each place is always the same algorithm.
 Educational tool - not financial advice.
 """
 
+import os
 import threading
 import time
 from datetime import datetime, timedelta
@@ -28,9 +29,14 @@ COOLDOWN_BARS = 6
 SIGNAL_TEXT = {"LONG": "🟢 LONG BUY", "SHORT": "🔴 SHORT", "HOLD": "⚪ HOLD"}
 SIGNAL_LABEL = {"LONG": "Buy", "SHORT": "Short", "HOLD": "Hold"}
 
+SNAPSHOT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "nifty_hourly_snapshot.csv")
+NETWORK_TIMEOUT = 10  # seconds - so bad venue wifi fails fast instead of hanging a request
+
 # ---------------------------------------------------------------- caching
 _cache = {}
 _lock = threading.Lock()
+_refreshing = False          # True while a background refresh is in flight
+_badge = None                # set whenever the cached data is not live, e.g. "Using saved data from 12 Dec 2026"
 
 
 def cached(key, ttl, loader):
@@ -51,6 +57,11 @@ def clear_cache():
         _cache.clear()
 
 
+def data_badge():
+    """A short "using saved data" message for the banner, or None when today's data is live."""
+    return _badge
+
+
 # ---------------------------------------------------------------- data
 def _flatten(df):
     if isinstance(df.columns, pd.MultiIndex):
@@ -59,7 +70,7 @@ def _flatten(df):
 
 
 def sample_hourly():
-    """Made-up NIFTY-like hourly data, used only when Yahoo Finance can't be reached."""
+    """Made-up NIFTY-like hourly data, used only if there is no saved snapshot either."""
     rng = np.random.default_rng(7)
     days = pd.bdate_range(end=pd.Timestamp.now().normalize(), periods=500)
     idx = [d + pd.Timedelta(hours=9, minutes=15) + pd.Timedelta(hours=h) for d in days for h in range(7)]
@@ -71,6 +82,24 @@ def sample_hourly():
     high = np.maximum(open_, close) * (1 + np.abs(rng.normal(0, 0.0008, n)))
     low = np.minimum(open_, close) * (1 - np.abs(rng.normal(0, 0.0008, n)))
     return pd.DataFrame({"Open": open_, "High": high, "Low": low, "Close": close, "Volume": 0}, index=idx)
+
+
+def _load_snapshot():
+    """The real saved hourly candles bundled in the repo (data/nifty_hourly_snapshot.csv)."""
+    df = pd.read_csv(SNAPSHOT_FILE, index_col=0, parse_dates=True)
+    if df.index.tz is None:
+        df.index = df.index.tz_localize("Asia/Kolkata")
+    return df
+
+
+def _load_fallback():
+    """Real saved candles if we have them, otherwise made-up ones. Never touches the network, so this is fast."""
+    try:
+        df = _load_snapshot()
+        return add_indicators(df), f"Using saved data from {df.index[-1].strftime('%d %b %Y')} (Yahoo Finance could not be reached)"
+    except Exception as e:
+        print(f"Saved snapshot unavailable ({e}); using made-up sample data")
+        return add_indicators(sample_hourly()), "Using made-up sample data (no saved snapshot found, and Yahoo Finance could not be reached)"
 
 
 def add_indicators(df):
@@ -98,19 +127,30 @@ def add_indicators(df):
     return df
 
 
+def _load_live():
+    """Try Yahoo Finance. Raises if it is unreachable, rate-limited, or returns too little data."""
+    end = datetime.now().date() + timedelta(days=1)
+    start = end - timedelta(days=725)
+    df = yf.download("^NSEI", start=start, end=end, interval="1h", progress=False, timeout=NETWORK_TIMEOUT)
+    df = _flatten(df).dropna(subset=["Open", "High", "Low", "Close"])
+    df = _drop_incomplete(df)
+    if len(df) < 600:
+        raise ValueError("not enough hourly data")
+    return add_indicators(df)
+
+
 def _load_hourly():
+    """Used for a forced refresh (the Refresh button): try live data, fall back if it fails."""
+    global _badge
     try:
-        end = datetime.now().date() + timedelta(days=1)
-        start = end - timedelta(days=725)
-        df = yf.download("^NSEI", start=start, end=end, interval="1h", progress=False)
-        df = _flatten(df).dropna(subset=["Open", "High", "Low", "Close"])
-        df = _drop_incomplete(df)
-        if len(df) < 600:
-            raise ValueError("not enough hourly data")
-        return add_indicators(df), False
+        df = _load_live()
+        _badge = None
+        return df, False
     except Exception as e:
-        print(f"Live data unavailable ({e}); using sample data")
-        return add_indicators(sample_hourly()), True
+        print(f"Live data unavailable ({e}); using the saved fallback")
+        df, badge = _load_fallback()
+        _badge = badge
+        return df, True
 
 
 def _drop_incomplete(df):
@@ -125,11 +165,67 @@ def _drop_incomplete(df):
         return df
 
 
+def market_is_open(now=None):
+    """Whether NSE is in its regular trading hours (9:15am-3:30pm IST, Monday to Friday)."""
+    now = now or pd.Timestamp.now(tz="Asia/Kolkata")
+    if now.weekday() >= 5:
+        return False
+    opens = now.replace(hour=9, minute=15, second=0, microsecond=0)
+    closes = now.replace(hour=15, minute=30, second=0, microsecond=0)
+    return opens <= now <= closes
+
+
+def _refresh_in_background():
+    """Fetch live data and update the cache, without making any visitor wait for it."""
+    global _refreshing
+    try:
+        df = _load_live()
+        with _lock:
+            _cache["hourly"] = (time.time(), (df, False))
+        global _badge
+        _badge = None
+        print("Background refresh: got live data")
+    except Exception as e:
+        print(f"Background refresh failed ({e}); keeping the previous data")
+    finally:
+        with _lock:
+            _refreshing = False
+
+
 def get_data(force=False):
-    """(hourly NIFTY dataframe with indicators, is_sample). Cached for 5 minutes."""
+    """
+    (hourly NIFTY dataframe with indicators, is_sample).
+
+    `force=True` (the Refresh button) waits for a real attempt at live data, falling back if it
+    fails. Otherwise this never blocks on the network: a cold start returns the saved fallback
+    immediately, and after that it always returns whatever is cached (live data refreshed every
+    5 minutes by a background thread) even if that refresh is still in flight or just failed.
+    """
+    global _refreshing, _badge
     if force:
         clear_cache()
-    return cached("hourly", 300, _load_hourly)
+        return cached("hourly", 300, _load_hourly)
+
+    with _lock:
+        hit = _cache.get("hourly")
+        stale = not hit or time.time() - hit[0] >= 300
+        start_refresh = stale and not _refreshing
+        if start_refresh:
+            _refreshing = True
+    if start_refresh:
+        threading.Thread(target=_refresh_in_background, daemon=True).start()
+
+    if hit:
+        return hit[1]
+    # Nothing cached yet (the very first request since startup): return the fast local
+    # fallback immediately. The background thread above will replace it with live data
+    # for every request after this one.
+    df, badge = _load_fallback()
+    _badge = badge
+    value = (df, True)
+    with _lock:
+        _cache.setdefault("hourly", (time.time(), value))
+    return value
 
 
 # ---------------------------------------------------------------- analysis

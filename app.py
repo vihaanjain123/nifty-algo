@@ -64,7 +64,8 @@ def inject_globals():
     except Exception:
         a, sample = None, False
     ticker = {"price": a["price"], "css": a["css"], "label": a["label"]} if a else None
-    return {"ticker": ticker, "sample": sample}
+    return {"ticker": ticker, "sample": sample, "badge": core.data_badge(),
+            "market_open": core.market_is_open()}
 
 
 # ---------------------------------------------------------------- email
@@ -208,7 +209,7 @@ def dashboard():
 
 @app.route("/refresh")
 def refresh():
-    core.clear_cache()
+    core.get_data(force=True)  # the one place that actually waits for a fresh attempt at live data
     return redirect("/")
 
 
@@ -322,6 +323,7 @@ def settings_test():
     return back("/settings", msg, ok)
 
 
+@app.route("/health")
 @app.route("/healthz")
 def healthz():
     return "ok"
@@ -331,8 +333,11 @@ def healthz():
 def handle_error(e):
     if isinstance(e, HTTPException):
         return e
-    traceback.print_exc()
-    return render_template("error.html", title="Error", active="", message=f"{type(e).__name__}: {e}"), 500
+    traceback.print_exc()  # the full error goes to the server log, never to the visitor
+    return render_template(
+        "error.html", title="Error", active="",
+        message="Something went wrong loading this page. This is usually Yahoo Finance being slow "
+                "or unreachable. Try refreshing in a few seconds."), 500
 
 
 if __name__ == "__main__":

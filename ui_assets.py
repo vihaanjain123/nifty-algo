@@ -51,6 +51,8 @@ main{padding:46px 0 30px}
 .section-gap{margin-top:46px}
 .lede{font-size:1.12rem;max-width:46ch;color:var(--text)}
 .banner{border:1px dashed var(--sand-deep);padding:10px 14px;margin-bottom:22px;color:var(--sand);background:rgba(138,90,36,.07)}
+.banner a{color:inherit;font-weight:700}
+.banner.quiet{border-style:solid;color:var(--muted);background:transparent}
 
 /* ---- hero verdict ---- */
 .verdict{font-family:var(--serif);font-weight:760;font-size:clamp(4.4rem,12vw,9rem);line-height:.88;letter-spacing:-.045em;margin:.1em 0 .18em;font-variation-settings:"opsz" 144;animation:rise .7s cubic-bezier(.2,.8,.2,1) both}

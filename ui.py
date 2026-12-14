@@ -26,7 +26,8 @@ TEMPLATES["base.html"] = r"""<!doctype html>
   {% if ticker %}<div class="ticker"><span class="px">{{ '{:,.0f}'.format(ticker.price) }}</span><span class="chip {{ ticker.css }}">{{ ticker.label }}</span></div>{% endif %}
 </div></header>
 <main><div class="wrap">
-  {% if sample %}<div class="banner">Sample data is showing because Yahoo Finance could not be reached. These prices and signals are made up. Check your internet connection and refresh the page.</div>{% endif %}
+  {% if sample %}<div class="banner">{{ badge or "Sample data is showing because Yahoo Finance could not be reached. These prices and signals are made up." }} <a href="/refresh">Try live data again</a>.</div>{% endif %}
+  {% if not sample and not market_open %}<div class="banner quiet">Indian markets are closed right now (NSE trades 9:15am to 3:30pm IST, Monday to Friday). This is the most recent closed candle.</div>{% endif %}
   {% block content %}{% endblock %}
 </div></main>
 <footer><div class="wrap">
@@ -391,7 +392,7 @@ TEMPLATES["error.html"] = r"""{% extends "base.html" %}
 {% block content %}
 <h1>Something went wrong</h1>
 <p class="lede">{{ message }}</p>
-<p class="muted">The full error is printed in the terminal window where the app is running. Copy it and share it to get help.</p>
+<p class="muted">The full error is in the server log, not shown here. If this keeps happening, that's worth reporting.</p>
 <a class="btn" href="/">Back to the dashboard</a>
 {% endblock %}
 """
