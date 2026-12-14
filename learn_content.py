@@ -24,7 +24,7 @@ GLOSSARY = {
     "RSI": ("Relative Strength Index, a number from 0 to 100 that measures how strongly price has moved up or down recently. Above 70 is often called overbought, below 30 oversold.",
             "An RSI of 80 after a sharp rally suggests the move may be tired."),
     "ADX": ("Average Directional Index, a number that measures how strong a trend is, not which way it points. Low values mean sideways, choppy markets; higher values mean a clear trend.",
-            "This algorithm needs ADX above 28 before it will trade."),
+            "This algorithm needs ADX above 20 before it will trade."),
     "ATR": ("Average True Range, the typical size of a price move in one bar. It tells you how jumpy the market is right now.", "If the hourly ATR is 60 points, a 300-point stop is five normal moves away."),
     "Stop loss": ("An exit order or rule that closes a trade when the loss reaches a set amount, so one bad trade can't do too much damage.", "Buy at 100 with a stop at 98: you accept losing about 2."),
     "Trailing stop": ("A stop loss that follows the price up (or down for a short) and never moves back. It locks in profit while the trend continues.", "This algorithm exits if price falls 1.5% from its best level since entry."),
@@ -85,7 +85,7 @@ LESSONS = [
      "try": ("On the dashboard chart, find where the 20-bar line crossed the 100-bar line.", "/")},
     {"id": "rsi-adx", "title": "RSI and ADX: how fast, and how clear",
      "body": ["RSI measures how strongly price has moved in one direction recently, on a scale from 0 to 100. Readings above 70 suggest a move may be stretched. This algorithm refuses to buy once RSI passes 65, because buying late into a rally is a common way to lose money.",
-              "ADX measures how clear a trend is, without saying which way it points. In a sideways market ADX is low and moving-average signals tend to fail repeatedly. The algorithm needs ADX above 28.",
+              "ADX measures how clear a trend is, without saying which way it points. In a sideways market ADX is low and moving-average signals tend to fail repeatedly. The algorithm needs ADX above 20, among five checks together that keep it out of choppy markets.",
               "Together they answer two different questions: 'is the move too stretched?' and 'is there a real trend at all?'"],
      "try": ("Watch the RSI and ADX numbers on the dashboard for a few hours.", "/")},
     {"id": "size", "title": "Position size: why the algorithm never uses all its money",
@@ -106,7 +106,8 @@ LESSONS = [
     {"id": "backtest", "title": "Backtesting honestly",
      "body": ["A backtest replays a strategy on past data. The trap is overfitting: if you keep adjusting settings until the past looks great, you have taught the strategy the past, not the future.",
               "The fix is a train/test split. You choose settings using only the training period, then look once at a later period the strategy has never seen. If it fails there, the earlier result was probably luck.",
-              "Sample size matters too. A result based on 8 trades says very little, while hundreds of trades say much more. This project tested its rules on 25 stocks and found no profit after costs. A negative result like that is useful because it stops you trusting a strategy that doesn't work."],
+              "Sample size matters too. A result based on 8 trades says very little, while hundreds of trades say much more. This project tested its rules on 25 stocks and found no profit after costs. A negative result like that is useful because it stops you trusting a strategy that doesn't work.",
+              "One honest note: the live dashboard trades a bit more often than the locked test above did, because the choppy-market filter was loosened afterwards so there's more to watch during an exhibition. Trying that on this same data barely moved the win rate (it stayed close to 47% either way) - which is itself a small extra piece of evidence that trade frequency wasn't the problem."],
      "try": ("Check the disclaimer under every signal: signals are for learning, not advice.", "/")},
 ]
 

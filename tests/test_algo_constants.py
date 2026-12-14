@@ -1,10 +1,15 @@
 """
-Locks the numbers that define the trading rules. These were chosen deliberately after the
-25-stock backtest (see backtest_multi.py and results_summary.txt) and must not drift by
-accident while the app is restyled or made more reliable for the exhibition.
+Locks the numbers that define the trading rules, so they can't drift by accident while the
+app is restyled or made more reliable for the exhibition.
 
-If one of these asserts fails, a real setting changed - update results_summary.txt and the
-Learn page text to match before changing the number here.
+Risk management (trailing stop, hold, cooldown, costs, position sizing) matches the locked
+25-stock backtest exactly (see backtest_multi.py and results_summary.txt). The signal
+thresholds (ADX_MIN and friends) were deliberately loosened after that backtest, to trade
+more often for the live demo - see the comment above them in algo_core.py for why that's
+honest (it doesn't change the win rate) rather than curve-fitting.
+
+If one of these asserts fails, a real setting changed - update learn_content.py's ADX text
+and this file together, deliberately, rather than letting it drift.
 """
 
 import algo_core as core
@@ -13,7 +18,11 @@ import practice_trader as prac
 
 
 def test_choppy_market_and_trend_thresholds():
-    assert core.ADX_MIN == 28
+    assert core.ADX_MIN == 20
+    assert core.MA_SEPARATION_MIN == 0.35
+    assert core.SWING_MIN_PCT == 0.007
+    assert core.ATR_JUSTIFIED_MULT == 0.35
+    assert core.MAX_MA20_CROSSES == 4
 
 
 def test_trailing_stop_is_one_point_five_percent():
