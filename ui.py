@@ -252,6 +252,7 @@ TEMPLATES["practice.html"] = r"""{% extends "base.html" %}
 {% block content %}
 <h1>Practice</h1>
 <p class="lede">Trade with virtual money, watch the algorithm do the same, and see who does better.</p>
+{% if ps.sample %}<div class="banner">Stock prices are sample values because Yahoo Finance could not be reached - <a href="/refresh">try again</a>.</div>{% endif %}
 <div class="tabs" role="tablist">
   <button role="tab" data-tab="portfolio" aria-selected="true">My portfolio</button>
   <button role="tab" data-tab="algo" aria-selected="false">Algorithm account</button>
