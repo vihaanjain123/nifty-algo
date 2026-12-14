@@ -13,8 +13,10 @@ Educational tool - not financial advice.
 """
 
 import os
+import secrets
 import smtplib
 import threading
+import time
 import traceback
 from collections import deque
 from datetime import datetime
@@ -24,7 +26,7 @@ from urllib.parse import quote
 
 import jinja2
 from apscheduler.schedulers.background import BackgroundScheduler
-from flask import Flask, jsonify, redirect, render_template, request
+from flask import Flask, jsonify, redirect, render_template, request, session
 from markupsafe import Markup
 from werkzeug.exceptions import HTTPException
 
@@ -40,6 +42,22 @@ import ui_assets
 # ---------------------------------------------------------------- app setup
 app = Flask(__name__)
 app.jinja_env.loader = jinja2.DictLoader(ui.TEMPLATES)
+
+# A random key is fine here: it only signs the session cookie that carries each visitor's
+# practice/replay id, and losing it on restart just gives everyone a fresh practice account.
+app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
+
+# Render (and most hosts) set RENDER; set NIFTYALGO_PUBLIC_SITE=1 yourself on any other host.
+# On the public site, email settings come only from environment variables - see /settings.
+PUBLIC_SITE = bool(os.environ.get("RENDER") or os.environ.get("NIFTYALGO_PUBLIC_SITE"))
+
+
+def sid():
+    """A random id for this visitor's browser, used to keep practice/replay accounts separate."""
+    if "sid" not in session:
+        session["sid"] = secrets.token_hex(8)
+        session.permanent = True
+    return session["sid"]
 
 
 def term(name, label=None):
@@ -73,15 +91,19 @@ SETTINGS_FILE = "settings.json"
 
 
 def email_cfg():
-    s = storage.load_json(SETTINGS_FILE, {})
+    # On the public site, email only ever comes from this server's own environment variables -
+    # a visitor can never type in credentials that get saved and used for everyone.
+    s = {} if PUBLIC_SITE else storage.load_json(SETTINGS_FILE, {})
     env = {k: os.environ.get(k, "") for k in ("EMAIL_SENDER", "EMAIL_PASSWORD", "EMAIL_RECEIVER")}
     sender = env["EMAIL_SENDER"] or s.get("sender", "")
     password = env["EMAIL_PASSWORD"] or s.get("password", "")
     receiver = env["EMAIL_RECEIVER"] or s.get("receiver", "")
+    daily = os.environ.get("EMAIL_DAILY_SUMMARY", "").lower() in ("1", "true", "yes") if PUBLIC_SITE \
+        else bool(s.get("daily", False))
     return {"sender": sender, "password": password, "receiver": receiver,
             "ready": bool(sender and password and receiver), "from_env": any(env.values()),
-            "has_password": bool(password), "daily": bool(s.get("daily", False)),
-            "daily_time": s.get("daily_time", "15:45")}
+            "has_password": bool(password), "daily": daily,
+            "daily_time": os.environ.get("EMAIL_DAILY_TIME", "15:45") if PUBLIC_SITE else s.get("daily_time", "15:45")}
 
 
 def send_email(subject, body):
@@ -207,16 +229,24 @@ def dashboard():
                            history=list(reversed(signal_history))[:12])
 
 
+_last_forced_refresh = 0.0
+REFRESH_COOLDOWN = 30  # seconds - stops a crowd hammering Yahoo Finance and getting the server rate-limited
+
+
 @app.route("/refresh")
 def refresh():
-    core.get_data(force=True)  # the one place that actually waits for a fresh attempt at live data
+    global _last_forced_refresh
+    now = time.time()
+    if now - _last_forced_refresh >= REFRESH_COOLDOWN:
+        _last_forced_refresh = now
+        core.get_data(force=True)  # the one place that actually waits for a fresh attempt at live data
     return redirect("/")
 
 
 @app.route("/practice")
 def practice():
     a, _ = core.current_analysis()
-    ps = pr.status()
+    ps = pr.status(sid())
     prices = {n: pr.price_of(n)[0] for n in pr.SYMBOLS}
     algo = pt.get_portfolio_status(a["price"] if a else 0)
     return render_template("practice.html", title="Practice", active="practice", a=a, ps=ps, prices=prices, algo=algo)
@@ -228,7 +258,7 @@ def practice_buy():
         qty = int(request.form.get("qty", "0"))
     except ValueError:
         qty = 0
-    ok, msg = pr.buy(request.form.get("name", ""), qty)
+    ok, msg = pr.buy(sid(), request.form.get("name", ""), qty)
     return back("/practice#portfolio", msg, ok)
 
 
@@ -238,13 +268,13 @@ def practice_sell():
         qty = int(request.form.get("qty", "0"))
     except ValueError:
         qty = 0
-    ok, msg = pr.sell(request.form.get("name", ""), qty)
+    ok, msg = pr.sell(sid(), request.form.get("name", ""), qty)
     return back("/practice#portfolio", msg, ok)
 
 
 @app.route("/practice/reset", methods=["POST"])
 def practice_reset():
-    pr.reset()
+    pr.reset(sid())
     return back("/practice#portfolio", "Practice portfolio reset to Rs1,00,000.")
 
 
@@ -254,16 +284,16 @@ def practice_algo_reset():
     return back("/practice#algo", "Algorithm account reset to Rs1,00,000.")
 
 
-# ---- replay API
+# ---- replay API (each visitor's round is kept separate by sid(), see replay.py)
 @app.route("/api/replay/state")
 def api_replay_state():
-    return jsonify(replay.public_state(replay.get_state()))
+    return jsonify(replay.public_state(replay.get_state(sid())))
 
 
 @app.route("/api/replay/new", methods=["POST"])
 def api_replay_new():
     try:
-        return jsonify(replay.public_state(replay.new_session()))
+        return jsonify(replay.public_state(replay.new_session(sid())))
     except Exception as e:
         traceback.print_exc()
         return jsonify({"active": False, "error": f"Could not start a round: {e}"})
@@ -272,13 +302,13 @@ def api_replay_new():
 @app.route("/api/replay/step", methods=["POST"])
 def api_replay_step():
     n = (request.get_json(silent=True) or {}).get("n", 1)
-    return jsonify(replay.public_state(replay.step(n)))
+    return jsonify(replay.public_state(replay.step(n, sid())))
 
 
 @app.route("/api/replay/act", methods=["POST"])
 def api_replay_act():
     body = request.get_json(silent=True) or {}
-    state, msg = replay.act(str(body.get("action", "")), body.get("pct", 50))
+    state, msg = replay.act(str(body.get("action", "")), body.get("pct", 50), sid())
     ok = bool(state) and not msg.startswith(("You already", "You have no", "This round", "Unknown", "Start a"))
     return jsonify({"ok": ok, "message": msg, "state": replay.public_state(state)})
 
@@ -293,6 +323,8 @@ def learn():
 @app.route("/settings", methods=["GET", "POST"])
 def settings():
     if request.method == "POST":
+        if PUBLIC_SITE:
+            return back("/settings", "Email settings are fixed by this server's environment on the public site.", False)
         s = storage.load_json(SETTINGS_FILE, {})
         s["sender"] = request.form.get("sender", "").strip()
         s["receiver"] = request.form.get("receiver", "").strip()
@@ -305,11 +337,13 @@ def settings():
         return back("/settings", "Settings saved.")
     cfg = email_cfg()
     cfg.pop("password")
-    return render_template("settings.html", title="Settings", active="settings", cfg=cfg)
+    return render_template("settings.html", title="Settings", active="settings", cfg=cfg, public_site=PUBLIC_SITE)
 
 
 @app.route("/settings/test", methods=["POST"])
 def settings_test():
+    if PUBLIC_SITE:
+        return back("/settings", "Email settings are fixed by this server's environment on the public site.", False)
     s = storage.load_json(SETTINGS_FILE, {})
     s["sender"] = request.form.get("sender", "").strip()
     s["receiver"] = request.form.get("receiver", "").strip()

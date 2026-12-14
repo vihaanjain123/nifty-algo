@@ -368,6 +368,14 @@ TEMPLATES["settings.html"] = r"""{% extends "base.html" %}
 <h1>Settings</h1>
 <p class="lede">Set up email so the app can tell you when the signal changes.</p>
 <div class="bento section-gap">
+  {% if public_site %}
+  <div class="s7 card offset">
+    <h2>Email alerts</h2>
+    <p class="muted">Status: <b class="{{ 'pos' if cfg.ready else 'neg' }}">{{ 'Ready' if cfg.ready else 'Not set up yet' }}</b></p>
+    <p>This is the public exhibition site, so email alerts can only be turned on by whoever runs the server, using environment variables - not from this page. That way no visitor can read, change or disable anyone else's alerts.</p>
+    <p class="small muted">Running your own copy locally? Clone the repo and this page becomes fully editable.</p>
+  </div>
+  {% else %}
   <form class="s7 card offset" method="post" action="/settings">
     <h2>Email alerts</h2>
     <p class="muted">Status: <b class="{{ 'pos' if cfg.ready else 'neg' }}">{{ 'Ready' if cfg.ready else 'Not set up yet' }}</b>
@@ -380,6 +388,7 @@ TEMPLATES["settings.html"] = r"""{% extends "base.html" %}
       <input name="daily_time" type="time" value="{{ cfg.daily_time }}" style="max-width:160px;margin-top:8px" aria-label="Daily summary time"></div>
     <div class="row"><button class="btn" type="submit">Save</button><button class="btn ghost" type="submit" formaction="/settings/test">Save and send a test email</button></div>
   </form>
+  {% endif %}
   <div class="s5 stack">
     <div class="card line"><h3>Where your data is kept</h3><p class="small">Practice trades, the algorithm account and your email settings are saved in a folder called <b>niftyalgo_data</b> on the computer running this app. On a free web host that folder can be wiped when the app restarts, so keep the email values in the host's environment settings instead.</p></div>
     <div class="card line"><h3>How often it checks</h3><p class="small">Every hour the app reads the latest NIFTY candle, updates the signal, lets the algorithm account act, and sends an alert if the signal changes to Buy or Short. This only happens while the app is running.</p></div>

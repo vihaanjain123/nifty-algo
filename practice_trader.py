@@ -1,6 +1,10 @@
 """
 Practice portfolio: buy and sell real Indian stocks with Rs1,00,000 of virtual money.
 Prices are real (Yahoo Finance, a few minutes delayed). A 0.03% cost is charged per side.
+
+Each visitor gets their own portfolio, kept in its own file named by a `sid` (a random id
+in their browser's session cookie - see app.py). Callers that don't pass one (direct use,
+tests) share a "default" portfolio.
 """
 
 from datetime import datetime
@@ -10,9 +14,12 @@ import yfinance as yf
 import algo_core as core
 import storage
 
-FILE = "practice.json"
 START_CASH = 100000.0
 COST_PER_SIDE = 0.0003
+
+
+def _file(sid):
+    return f"practice_{sid or 'default'}.json"
 
 SYMBOLS = {
     "NIFTY 50 (index units)": "^NSEI",
@@ -64,14 +71,14 @@ def price_of(name):
     return all_prices()[name]
 
 
-def _load():
-    d = storage.load_json(FILE, None)
+def _load(sid):
+    d = storage.load_json(_file(sid), None)
     if d and "cash" in d and "holdings" in d:
         return d
     return {"cash": START_CASH, "holdings": {}, "history": []}
 
 
-def buy(name, qty):
+def buy(sid, name, qty):
     if name not in SYMBOLS:
         return False, "Pick a stock from the list."
     if qty < 1:
@@ -79,7 +86,7 @@ def buy(name, qty):
     price, _ = price_of(name)
     cost = round(qty * price * (1 + COST_PER_SIDE), 2)
     with storage.lock():
-        d = _load()
+        d = _load(sid)
         if cost > d["cash"]:
             return False, f"Not enough virtual cash: you need Rs{cost:,.2f} but have Rs{d['cash']:,.2f}."
         h = d["holdings"].get(name, {"qty": 0, "avg": 0.0})
@@ -90,13 +97,13 @@ def buy(name, qty):
         d["cash"] = round(d["cash"] - cost, 2)
         d["history"].append({"time": datetime.now().strftime("%Y-%m-%d %H:%M"), "action": "BUY", "name": name,
                              "qty": qty, "price": price, "pnl": None})
-        storage.save_json(FILE, d)
+        storage.save_json(_file(sid), d)
     return True, f"Bought {qty} x {name} at Rs{price:,.2f} (total Rs{cost:,.2f} including 0.03% cost)."
 
 
-def sell(name, qty):
+def sell(sid, name, qty):
     with storage.lock():
-        d = _load()
+        d = _load(sid)
         h = d["holdings"].get(name)
         if not h:
             return False, f"You don't own any {name}."
@@ -113,18 +120,18 @@ def sell(name, qty):
         d["cash"] = round(d["cash"] + proceeds, 2)
         d["history"].append({"time": datetime.now().strftime("%Y-%m-%d %H:%M"), "action": "SELL", "name": name,
                              "qty": qty, "price": price, "pnl": pnl})
-        storage.save_json(FILE, d)
+        storage.save_json(_file(sid), d)
     sign = "profit" if pnl >= 0 else "loss"
     return True, f"Sold {qty} x {name} at Rs{price:,.2f}. Your {sign}: Rs{abs(pnl):,.2f} after costs."
 
 
-def reset():
+def reset(sid):
     with storage.lock():
-        storage.save_json(FILE, {"cash": START_CASH, "holdings": {}, "history": []})
+        storage.save_json(_file(sid), {"cash": START_CASH, "holdings": {}, "history": []})
 
 
-def status():
-    d = _load()
+def status(sid):
+    d = _load(sid)
     rows, invested_value, sample = [], 0.0, False
     for name, h in d["holdings"].items():
         price, s = price_of(name)

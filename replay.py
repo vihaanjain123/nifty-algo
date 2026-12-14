@@ -5,6 +5,10 @@ exactly the rules that power the live dashboard. The dates are hidden until the 
 you can't simply remember what the market did.
 
 The server only ever sends bars up to the current one, so the future cannot be peeked at.
+
+Each visitor plays their own round, kept in its own file named by a `sid` (a random id in
+their browser's session cookie - see app.py), so one visitor's replay never interferes with
+another's. Callers that don't pass one (direct use, tests) share a "default" round.
 """
 
 import random
@@ -13,9 +17,12 @@ import algo_core as core
 import paper_trader as pt
 import storage
 
-FILE = "replay.json"
 HISTORY_BARS = 120      # candles you can see before you start
 PLAY_BARS = 84          # hourly steps in one round (about 12 trading days)
+
+
+def _file(sid):
+    return f"replay_{sid or 'default'}.json"
 
 
 def _mask_labels(times):
@@ -30,7 +37,7 @@ def _mask_labels(times):
     return labels
 
 
-def new_session():
+def new_session(sid=None):
     df, sample = core.get_data()
     n = len(df)
     lo = 420 + HISTORY_BARS
@@ -52,7 +59,7 @@ def new_session():
     _algo_act(state, algo)
     _record_equity(state)
     with storage.lock():
-        storage.save_json(FILE, state)
+        storage.save_json(_file(sid), state)
     return state
 
 
@@ -88,13 +95,13 @@ def _record_equity(state):
             lst.append(v)
 
 
-def get_state():
-    return storage.load_json(FILE, None)
+def get_state(sid=None):
+    return storage.load_json(_file(sid), None)
 
 
-def step(n=1):
+def step(n=1, sid=None):
     with storage.lock():
-        state = get_state()
+        state = get_state(sid)
         if not state:
             return None
         last = len(state["bars"]["x"]) - 1
@@ -111,13 +118,13 @@ def step(n=1):
             state["message"] = "Round finished. Open positions are valued at the last price."
         else:
             state["message"] = "Moved forward."
-        storage.save_json(FILE, state)
+        storage.save_json(_file(sid), state)
         return state
 
 
-def act(action, pct):
+def act(action, pct, sid=None):
     with storage.lock():
-        state = get_state()
+        state = get_state(sid)
         if not state:
             return None, "Start a replay first."
         if state["done"]:
@@ -146,7 +153,7 @@ def act(action, pct):
         state["you"] = you.d
         _record_equity(state)
         state["message"] = msg
-        storage.save_json(FILE, state)
+        storage.save_json(_file(sid), state)
         return state, msg
 
 
