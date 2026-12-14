@@ -1,0 +1,23 @@
+TRAINING
+  Period: 2025-01-21 to 2026-02-06
+  Final portfolio value: Rs102871.48
+  Total return: 2.87%
+  NIFTY buy-and-hold over same period: 10.08%
+  Max drawdown: -2.17%
+  Total trades: 11 (long 6, short 5)
+  Winning trades: 7   Losing trades: 4
+  Win rate: 63.64%
+  Average win: Rs866.56   Average loss: Rs-798.62
+
+TESTING
+  Period: 2026-02-06 to 2026-10-21
+  Final portfolio value: Rs100840.82
+  Total return: 0.84%
+  NIFTY buy-and-hold over same period: -10.76%
+  Max drawdown: -5.85%
+  Total trades: 11 (long 0, short 11)
+  Winning trades: 5   Losing trades: 6
+  Win rate: 45.45%
+  Average win: Rs1120.22   Average loss: Rs-793.38
+
+Settings: regime filter=True, cost per side=0.0003, ADX_MIN=28, ATR_TRAIL_MULT=2.0

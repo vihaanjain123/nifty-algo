@@ -1,18 +1,31 @@
+# Python
 .venv/
+venv/
 __pycache__/
 *.pyc
+*.pyo
+
+# macOS
 .DS_Store
-pandas/
-numpy/
-matplotlib/
-yfinance/
-requests/
-urllib3/
-rich/
-pytz/
-*.dist-info/
-beautifulsoup4/
-soupsieve/
-websockets/
-six.py
-typing_extensions.py
+
+# Secrets / local config (see .env.example)
+.env
+.env.*
+!.env.example
+
+# App data written at runtime - not committed, including on Render's ephemeral disk
+niftyalgo_data/
+data_cache.pkl
+settings.json
+
+# Build / packaging artifacts (not used for the Flask/Render deploy)
+build/
+dist/
+*.spec
+
+# Unrelated local project nested in this folder
+intraday/
+
+# Editors
+.vscode/
+.idea/

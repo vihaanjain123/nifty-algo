@@ -1,0 +1,397 @@
+"""Page templates for NiftyAlgo (Jinja, held in a dict so the app needs no template folder)."""
+
+NAV = [("/", "Dashboard", "dashboard"), ("/practice", "Practice", "practice"), ("/learn", "Learn", "learn"),
+       ("/settings", "Settings", "settings")]
+
+TEMPLATES = {}
+
+TEMPLATES["base.html"] = r"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4efe6">
+<title>{{ title or 'NiftyAlgo' }} - NiftyAlgo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>{{ CSS|safe }}</style>
+</head>
+<body>
+<header class="nav"><div class="wrap">
+  <a class="brand" href="/">NiftyAlgo</a>
+  <nav class="links" aria-label="Main">
+    {% for href, label, key in NAV %}<a href="{{ href }}"{% if key == active %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+  </nav>
+  {% if ticker %}<div class="ticker"><span class="px">{{ '{:,.0f}'.format(ticker.price) }}</span><span class="chip {{ ticker.css }}">{{ ticker.label }}</span></div>{% endif %}
+</div></header>
+<main><div class="wrap">
+  {% if sample %}<div class="banner">Sample data is showing because Yahoo Finance could not be reached. These prices and signals are made up. Check your internet connection and refresh the page.</div>{% endif %}
+  {% block content %}{% endblock %}
+</div></main>
+<footer><div class="wrap">
+  <p>{{ DISCLAIMER }}</p>
+  <p>Practice money is not real money. Nothing here is a recommendation to buy or sell.</p>
+</div></footer>
+<nav class="tabbar" aria-label="Main">
+  {% for href, label, key in NAV %}<a href="{{ href }}"{% if key == active %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+<script>{{ JS_COMMON|safe }}</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>
+"""
+
+TEMPLATES["dashboard.html"] = r"""{% extends "base.html" %}
+{% block content %}
+{% if not a %}
+  <h1>Warming up</h1>
+  <p class="lede">The algorithm needs about 420 hourly candles before it can read the market. Refresh in a minute, or check your internet connection.</p>
+{% else %}
+<section class="bento">
+  <div class="s7">
+    <p class="muted">NIFTY 50, hourly candle of {{ a.time_short }}</p>
+    <div class="verdict {{ a.css }}" role="status">{{ a.label }}.</div>
+    <p class="lede">
+      {% if a.side == 'HOLD' %}{{ a.passed }} of 6 checks pass for a {{ a.lean|lower }}, so the algorithm waits.
+      {% elif a.side == 'LONG' %}All six checks line up for a long. The algorithm would buy now.
+      {% else %}All six checks line up for a short. The algorithm would short now.{% endif %}
+    </p>
+    <p><span class="bignum">{{ '{:,.2f}'.format(a.price) }}</span> <span class="muted">where the index is now</span></p>
+  </div>
+  <aside class="s5 card offset overlap">
+    <h3>Position size</h3>
+    {% if a.strength %}
+      <div class="bignum">{{ a.strength }}<span class="muted small"> / 100 signal strength</span></div>
+      <div class="sizebar" role="img" aria-label="{{ a.alloc_pct }} percent of capital in use"><span class="used" style="width: {{ a.alloc_pct }}%"></span><span class="free"></span></div>
+      <p>The paper trader would put <b>{{ a.alloc_pct }}%</b> of its capital to work and keep the rest as cash.</p>
+    {% else %}
+      <p>No signal, so the algorithm holds only cash. When one appears, its strength from 0 to 100 sets how much capital goes in, between 20% and 80%.</p>
+      <div class="sizebar" role="img" aria-label="No capital in use"><span class="free"></span></div>
+    {% endif %}
+    <p class="small muted">It never uses all of its money, so one wrong trade can only do limited damage. {{ t('Position size', 'Learn about position size') }}.</p>
+  </aside>
+</section>
+
+<section class="section-gap">
+  <h2>What the algorithm sees</h2>
+  <p class="muted">Hourly candles with the {{ t('MA20', '20-bar') }} and {{ t('MA100', '100-bar') }} averages. The slow 400-bar line works in the background.</p>
+  <div id="chart"></div>
+</section>
+
+<section class="bento section-gap">
+  <div class="s5">
+    <h2>The six checks</h2>
+    <p class="muted small">The market is leaning {{ a.lean|lower }} right now. Tap a row to see what it means.</p>
+    {% for c in a.conditions %}
+    <details class="cond"><summary>
+      <span class="mark {{ 'ok' if c.ok else 'no' }}">{{ '✓' if c.ok else '✗' }}</span>
+      <span class="ttl">{{ c.title }}</span></summary>
+      <div class="more"><p class="val">{{ c.value }}</p><p>{{ c.plain }}</p><p class="small">Word to know: {{ t(c.term) }}</p></div>
+    </details>
+    {% endfor %}
+  </div>
+  <div class="s7 stack">
+    <div class="card tight">
+      <h3>The numbers</h3>
+      <dl class="ind">
+        <div><dt>Price</dt><dd>{{ '{:,.2f}'.format(a.price) }}</dd></div>
+        <div><dt>{{ t('RSI') }}</dt><dd>{{ a.rsi }}</dd></div>
+        <div><dt>{{ t('MA20') }}</dt><dd>{{ '{:,.0f}'.format(a.ma20) }}</dd></div>
+        <div><dt>{{ t('ADX') }}</dt><dd>{{ a.adx }}</dd></div>
+        <div><dt>{{ t('MA100') }}</dt><dd>{{ '{:,.0f}'.format(a.ma100) }}</dd></div>
+        <div><dt>Choppy-market filter</dt><dd class="{{ 'pos' if a.not_choppy else 'neg' }}">{{ 'Clear' if a.not_choppy else 'Choppy' }}</dd></div>
+        <div><dt>{{ t('MA400') }}</dt><dd>{{ '{:,.0f}'.format(a.ma400) }}</dd></div>
+        <div><dt>Bounce-back filter</dt><dd class="{{ 'pos' if a.not_recovering else 'neg' }}">{{ 'No bounce' if a.not_recovering else 'Recovering' }}</dd></div>
+      </dl>
+    </div>
+    <div class="card line">
+      <h3>When the algorithm gets out</h3>
+      <p>It leaves a trade when the 20-bar and 100-bar averages cross against it, or when price falls 1.5% from its best level since entry (a {{ t('Trailing stop') }}). It always holds at least six hours, and after a stop it waits six hours before trading again.</p>
+    </div>
+  </div>
+</section>
+
+<section class="bento section-gap">
+  <div class="s4">
+    <h2>Algorithm account</h2>
+    <p class="muted small">Virtual Rs1,00,000. It trades by itself every hour while this app is open.</p>
+    <div class="bignum">{{ '₹{:,.0f}'.format(algo.portfolio_value) }}</div>
+    <p class="{{ 'pos' if algo.total_pnl >= 0 else 'neg' }}"><b>{{ '{:+.2f}'.format(algo.total_return) }}%</b> ({{ '₹{:,.0f}'.format(algo.total_pnl) }})</p>
+    <p class="small">{{ algo.closed_trades }} closed trades. Win rate {{ algo.win_rate }}%.</p>
+    {% if algo.position %}
+      <div class="card tight line"><b>Open {{ algo.position.direction|lower }}</b> since {{ algo.position.time }}<br>
+      Entry {{ '{:,.2f}'.format(algo.position.entry_price) }}, {{ algo.position.alloc_pct }}% of capital, now <span class="{{ 'pos' if algo.unrealised_pnl >= 0 else 'neg' }}">{{ '₹{:,.0f}'.format(algo.unrealised_pnl) }}</span></div>
+    {% else %}<p class="muted">No open position.</p>{% endif %}
+  </div>
+  <div class="s8 scroll">
+    <h2>Algorithm trades</h2>
+    <table>
+      <tr><th>Time</th><th>Action</th><th>Side</th><th class="num">Price</th><th class="num">Strength</th><th class="num">Result</th></tr>
+      {% for t_ in algo.trade_history[:8] %}
+      <tr><td>{{ t_.timestamp }}</td><td>{{ 'Open' if t_.type == 'OPEN' else 'Close' }}</td><td>{{ t_.direction }}</td>
+        <td class="num">{{ '{:,.2f}'.format(t_.entry_price if t_.type == 'OPEN' else t_.exit_price) }}</td>
+        <td class="num">{{ t_.strength if t_.strength is not none else '' }}</td>
+        <td class="num {{ '' if t_.pnl is none else ('pos' if t_.pnl >= 0 else 'neg') }}">{{ '' if t_.pnl is none else '₹{:,.0f}'.format(t_.pnl) }}</td></tr>
+      {% else %}<tr><td colspan="6" class="muted">No trades yet. The algorithm waits until every check lines up.</td></tr>{% endfor %}
+    </table>
+  </div>
+</section>
+
+<section class="bento section-gap">
+  <div class="s7 scroll">
+    <h2>Signal history</h2>
+    <table>
+      <tr><th>Time</th><th class="num">Price</th><th>Signal</th><th class="num">Strength</th></tr>
+      {% for h in history %}
+      <tr><td>{{ h.time }}</td><td class="num">{{ '{:,.2f}'.format(h.price) }}</td><td>{{ h.label }}</td><td class="num">{{ h.strength or '' }}</td></tr>
+      {% else %}<tr><td colspan="4" class="muted">History fills in as new hourly candles arrive.</td></tr>{% endfor %}
+    </table>
+  </div>
+  <div class="s5 card line">
+    <h3>New here?</h3>
+    <p>The <a href="/learn">Learn page</a> explains every word on this screen, and the <a href="/practice#replay">Practice replay</a> lets you trade a hidden stretch of real market hours while the algorithm trades beside you.</p>
+    <a class="btn" href="/practice#replay">Try a replay</a>
+  </div>
+</section>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if a %}<script>NA.plot('chart', NA.candleTraces({{ chart|tojson }}), {height: 430});</script>{% endif %}
+{% endblock %}
+"""
+
+TEMPLATES["practice.html"] = r"""{% extends "base.html" %}
+{% block content %}
+<h1>Practice</h1>
+<p class="lede">Trade with virtual money, watch the algorithm do the same, and see who does better.</p>
+<div class="tabs" role="tablist">
+  <button role="tab" data-tab="portfolio" aria-selected="true">My portfolio</button>
+  <button role="tab" data-tab="algo" aria-selected="false">Algorithm account</button>
+  <button role="tab" data-tab="replay" aria-selected="false">Replay against the algorithm</button>
+</div>
+
+<div data-panel="portfolio">
+  <div class="bento">
+    <form class="s4 card offset" id="buyform" method="post" action="/practice/buy">
+      <h2>Buy</h2>
+      <div class="field"><label for="b-name">Stock</label>
+        <select id="b-name" name="name">{% for n in ps.names %}<option>{{ n }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="b-qty">Quantity</label>
+        <div class="qty"><button type="button" id="b-minus" aria-label="One less">&minus;</button>
+          <input id="b-qty" name="qty" type="number" min="1" value="1">
+          <button type="button" id="b-plus" aria-label="One more">+</button>
+          <button type="button" id="b-max" style="width:64px">Max</button></div></div>
+      <p class="small muted">Price <b id="b-price"></b>. You pay <b id="b-total"></b> including a 0.03% cost.</p>
+      <button class="btn buy" type="submit">Buy</button>
+      {% if a %}<p class="small muted" style="margin-top:16px">For the NIFTY, the algorithm currently says <b>{{ a.label }}</b>. {{ t('Long', 'Buying') }} is what you do when you expect a rise.</p>{% endif %}
+    </form>
+    <div class="s8">
+      <div class="kpis">
+        <div><p class="muted small">Total value</p><div class="bignum">{{ '₹{:,.0f}'.format(ps.total) }}</div></div>
+        <div><p class="muted small">Cash</p><div class="bignum">{{ '₹{:,.0f}'.format(ps.cash) }}</div></div>
+        <div><p class="muted small">Profit or loss</p><div class="bignum {{ 'pos' if ps.pnl >= 0 else 'neg' }}">{{ '₹{:,.0f}'.format(ps.pnl) }}</div></div>
+        <div><p class="muted small">Return</p><div class="bignum {{ 'pos' if ps.return_pct >= 0 else 'neg' }}">{{ '{:+.2f}'.format(ps.return_pct) }}%</div></div>
+      </div>
+      <h3 style="margin-top:30px">What you own</h3>
+      <div class="scroll"><table>
+        <tr><th>Stock</th><th class="num">Qty</th><th class="num">Average</th><th class="num">Now</th><th class="num">Profit or loss</th><th></th></tr>
+        {% for h in ps.holdings %}
+        <tr><td>{{ h.name }}</td><td class="num">{{ h.qty }}</td><td class="num">{{ '{:,.2f}'.format(h.avg) }}</td><td class="num">{{ '{:,.2f}'.format(h.price) }}</td>
+          <td class="num {{ 'pos' if h.pnl >= 0 else 'neg' }}">{{ '₹{:,.0f}'.format(h.pnl) }} ({{ '{:+.1f}'.format(h.pnl_pct) }}%)</td>
+          <td><form method="post" action="/practice/sell" class="row" style="flex-wrap:nowrap">
+            <input type="hidden" name="name" value="{{ h.name }}"><input type="number" name="qty" min="1" max="{{ h.qty }}" value="{{ h.qty }}" style="width:84px" aria-label="Quantity to sell">
+            <button class="btn small ghost" type="submit">Sell</button></form></td></tr>
+        {% else %}<tr><td colspan="6" class="muted">You don't own anything yet. Pick a stock on the left and press Buy.</td></tr>{% endfor %}
+      </table></div>
+      <div class="row" style="margin-top:14px"><form method="post" action="/practice/reset"><button class="btn small ghost" type="submit">Start over with Rs1,00,000</button></form></div>
+    </div>
+    <div class="s12 scroll">
+      <h3>Your trades</h3>
+      <table><tr><th>Time</th><th>Action</th><th>Stock</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Result</th></tr>
+        {% for h in ps.history[:15] %}
+        <tr><td>{{ h.time }}</td><td>{{ h.action }}</td><td>{{ h.name }}</td><td class="num">{{ h.qty }}</td><td class="num">{{ '{:,.2f}'.format(h.price) }}</td>
+          <td class="num {{ '' if h.pnl is none else ('pos' if h.pnl >= 0 else 'neg') }}">{{ '' if h.pnl is none else '₹{:,.0f}'.format(h.pnl) }}</td></tr>
+        {% else %}<tr><td colspan="6" class="muted">No trades yet.</td></tr>{% endfor %}
+      </table>
+    </div>
+  </div>
+</div>
+
+<div data-panel="algo" hidden>
+  <div class="bento">
+    <div class="s5 card offset">
+      <h2>The algorithm's own account</h2>
+      <p class="muted">Virtual Rs1,00,000. It follows the dashboard's rules, uses 20% to 80% of its money depending on signal strength, and acts once per new hourly candle while this app is running.</p>
+      <div class="bignum">{{ '₹{:,.0f}'.format(algo.portfolio_value) }}</div>
+      <p class="{{ 'pos' if algo.total_pnl >= 0 else 'neg' }}"><b>{{ '{:+.2f}'.format(algo.total_return) }}%</b> ({{ '₹{:,.0f}'.format(algo.total_pnl) }})</p>
+      <p>Closed trades: {{ algo.closed_trades }}. {{ t('Win rate') }}: {{ algo.win_rate }}%.</p>
+      {% if algo.position %}<p><b>Open {{ algo.position.direction|lower }}</b> at {{ '{:,.2f}'.format(algo.position.entry_price) }} using {{ algo.position.alloc_pct }}% of capital.</p>{% else %}<p class="muted">No open position.</p>{% endif %}
+    </div>
+    <div class="s7 scroll">
+      <h3>Its trades</h3>
+      <table><tr><th>Time</th><th>Action</th><th>Side</th><th class="num">Price</th><th class="num">Strength</th><th class="num">Result</th></tr>
+        {% for t_ in algo.trade_history[:15] %}
+        <tr><td>{{ t_.timestamp }}</td><td>{{ 'Open' if t_.type == 'OPEN' else 'Close' }}</td><td>{{ t_.direction }}</td>
+          <td class="num">{{ '{:,.2f}'.format(t_.entry_price if t_.type == 'OPEN' else t_.exit_price) }}</td>
+          <td class="num">{{ t_.strength if t_.strength is not none else '' }}</td>
+          <td class="num {{ '' if t_.pnl is none else ('pos' if t_.pnl >= 0 else 'neg') }}">{{ '' if t_.pnl is none else '₹{:,.0f}'.format(t_.pnl) }}</td></tr>
+        {% else %}<tr><td colspan="6" class="muted">No trades yet. It only trades when every check lines up, which is not often.</td></tr>{% endfor %}
+      </table>
+      <form method="post" action="/practice/algo-reset" style="margin-top:14px"><button class="btn small ghost" type="submit">Reset the algorithm account</button></form>
+    </div>
+  </div>
+</div>
+
+<div data-panel="replay" id="replay" hidden>
+  <div id="rp-empty" class="card offset" style="max-width:720px">
+    <h2>Trade a hidden stretch of the market</h2>
+    <p>You get 120 hours of real NIFTY candles, then play forward one hour at a time. You and the algorithm both start with Rs1,00,000 and trade the same hours. The dates are hidden until the end, so you can't rely on remembering what happened.</p>
+    <p class="muted">Buy if you expect a rise, short if you expect a fall, close when you want out. Choose how much of your money to use before each trade.</p>
+    <button class="btn" id="rp-new">Start a round</button>
+  </div>
+  <div id="rp-live" hidden>
+    <div class="bento">
+      <div class="s8">
+        <div class="row" style="justify-content:space-between"><b id="rp-progress"></b><span class="muted" id="rp-msg"></span></div>
+        <div id="rp-chart"></div>
+      </div>
+      <div class="s4 stack">
+        <div class="card offset">
+          <h3>Move time</h3>
+          <div class="row"><button class="btn small ghost" data-n="1">1 hour</button><button class="btn small ghost" data-n="7">1 day</button><button class="btn small ghost" data-n="35">1 week</button></div>
+          <h3 style="margin-top:22px">Your trade</h3>
+          <div class="field"><label for="rp-pct">Money to use: <span id="rp-pct-out">50%</span></label><input id="rp-pct" type="range" min="10" max="100" step="10" value="50"></div>
+          <div class="row"><button class="btn buy small" data-act="buy">Buy</button><button class="btn short small" data-act="short">Short</button><button class="btn small ghost" data-act="close">Close</button></div>
+        </div>
+        <div class="card">
+          <h3>The algorithm right now</h3>
+          <p><span id="rp-signal" class="chip hold">Hold</span> <span class="muted small" id="rp-strength"></span></p>
+          <div id="rp-conds"></div>
+        </div>
+      </div>
+      <div class="s12 card vs" style="padding:0"><div id="rp-you"></div><div id="rp-algo"></div></div>
+      <div class="s6 card"><h3>Account value over the round</h3><div id="rp-eq"></div></div>
+      <div class="s6 card"><h3>What the algorithm did, and why</h3><div id="rp-events"></div></div>
+      <div class="s6 scroll"><h3>Your trades</h3><table><tr><th>Action</th><th>Side</th><th class="num">Price</th><th class="num">Result</th></tr><tbody id="rp-you-trades"></tbody></table></div>
+      <div class="s6 scroll"><h3>Algorithm trades</h3><table><tr><th>Action</th><th>Side</th><th class="num">Price</th><th class="num">Result</th></tr><tbody id="rp-algo-trades"></tbody></table></div>
+      <div class="s12" id="rp-end" hidden>
+        <div class="done-banner"><h2 id="rp-verdict"></h2><p id="rp-reveal" class="muted"></p><button class="btn" id="rp-new2">Start another round</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>window.PRICES = {{ prices|tojson }}; window.CASH = {{ ps.cash }};</script>
+<script>{{ JS_PRACTICE|safe }}</script>
+<script>{{ JS_REPLAY|safe }}</script>
+<script>NA.tabs(document.querySelector('.tabs'));</script>
+{% endblock %}
+"""
+
+TEMPLATES["learn.html"] = r"""{% extends "base.html" %}
+{% block content %}
+<div class="bento">
+  <aside class="s3"><nav class="toc" aria-label="On this page">
+    <a href="#start">Start here</a>
+    <a href="#lessons">Eight short lessons</a>
+    <a href="#candles">Candlestick guide</a>
+    <a href="#glossary">Glossary</a>
+    <a href="#quiz">Quiz</a>
+  </nav></aside>
+  <div class="s9">
+    <section id="start">
+      <h1>Learn how the market, and this algorithm, work</h1>
+      <p class="lede">You don't need finance experience. Read the lessons in order, check the candlestick guide when a pattern name appears, and finish with the quiz.</p>
+      <p class="muted">Dotted words anywhere in the app show a definition when you hover over them or tap them.</p>
+    </section>
+
+    <section id="lessons" class="section-gap">
+      <h2>Eight short lessons</h2>
+      {% for l in lessons %}
+      <article class="lesson" id="{{ l.id }}">
+        <h3>{{ loop.index }}. {{ l.title }}</h3>
+        {% for p in l.body %}<p>{{ p }}</p>{% endfor %}
+        <a class="btn small ghost" href="{{ l.try[1] }}">{{ l.try[0] }}</a>
+      </article>
+      {% endfor %}
+    </section>
+
+    <section id="candles" class="section-gap">
+      <h2>Candlestick guide</h2>
+      <p class="muted">Green means the price closed higher than it opened; red means lower. The first eight patterns are the ones the algorithm looks for. None of them is a promise of what comes next.</p>
+      <div class="patgrid">
+        {% for p in patterns %}
+        <div class="pat card {{ 'big' if loop.index <= 2 }} {{ 'wide' if loop.last }}">
+          <div>{{ p.svg|safe }}</div>
+          <div><h4 style="font:700 1rem var(--sans)">{{ p.name }}<span class="tag {{ p.bias }}">{{ {'bull': 'often bullish', 'bear': 'often bearish', 'neutral': 'undecided'}[p.bias] }}</span></h4>
+          <p class="small muted" style="margin:.3em 0 0">{{ p.text }}{% if p.used %} <b>Used by the algorithm.</b>{% endif %}</p></div>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section id="glossary" class="section-gap">
+      <h2>Glossary</h2>
+      <div class="field" style="max-width:360px"><label for="gl-search">Search a word</label><input id="gl-search" type="search" placeholder="RSI, stop loss, short"></div>
+      {% for term, d in glossary %}
+      <div class="gl-item"><b>{{ term }}</b><p style="margin:.25em 0 0">{{ d[0] }}</p><p class="muted small" style="margin:.2em 0 0">Example: {{ d[1] }}</p></div>
+      {% endfor %}
+    </section>
+
+    <section id="quiz" class="section-gap">
+      <h2>Quiz</h2>
+      <p class="muted">Ten questions. You get the explanation after each answer.</p>
+      <div id="quiz-box">
+        {% for q in quiz %}
+        <div class="quiz-q" data-answer="{{ q.answer }}">
+          <b>{{ loop.index }}. {{ q.q }}</b>
+          {% for o in q.options %}<button type="button" class="opt" data-i="{{ loop.index0 }}">{{ o }}</button>{% endfor %}
+          <p class="why" hidden>{{ q.why }}</p>
+        </div>
+        {% endfor %}
+        <p id="quiz-result" class="done-banner" hidden></p>
+      </div>
+      <button class="btn small ghost" id="quiz-again" type="button" style="margin-top:16px">Try again</button>
+    </section>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script>{{ JS_LEARN|safe }}</script>{% endblock %}
+"""
+
+TEMPLATES["settings.html"] = r"""{% extends "base.html" %}
+{% block content %}
+<h1>Settings</h1>
+<p class="lede">Set up email so the app can tell you when the signal changes.</p>
+<div class="bento section-gap">
+  <form class="s7 card offset" method="post" action="/settings">
+    <h2>Email alerts</h2>
+    <p class="muted">Status: <b class="{{ 'pos' if cfg.ready else 'neg' }}">{{ 'Ready' if cfg.ready else 'Not set up yet' }}</b>
+      {% if cfg.from_env %}<span class="small"> (using the EMAIL_ settings of this computer or server)</span>{% endif %}</p>
+    <div class="field"><label for="s-sender">Send from (Gmail address)</label><input id="s-sender" name="sender" type="email" value="{{ cfg.sender }}" autocomplete="off"></div>
+    <div class="field"><label for="s-pass">Gmail app password</label><input id="s-pass" name="password" type="password" placeholder="{{ 'Saved. Leave blank to keep it.' if cfg.has_password else '16-character app password' }}" autocomplete="new-password">
+      <p class="small muted" style="margin:.4em 0 0">Create one at myaccount.google.com/apppasswords. It needs 2-Step Verification. Never use your normal Gmail password.</p></div>
+    <div class="field"><label for="s-to">Send to (separate several addresses with commas)</label><input id="s-to" name="receiver" value="{{ cfg.receiver }}" autocomplete="off"></div>
+    <div class="field"><label><input type="checkbox" name="daily" style="width:auto" {% if cfg.daily %}checked{% endif %}> Also send a daily summary on weekdays</label>
+      <input name="daily_time" type="time" value="{{ cfg.daily_time }}" style="max-width:160px;margin-top:8px" aria-label="Daily summary time"></div>
+    <div class="row"><button class="btn" type="submit">Save</button><button class="btn ghost" type="submit" formaction="/settings/test">Save and send a test email</button></div>
+  </form>
+  <div class="s5 stack">
+    <div class="card line"><h3>Where your data is kept</h3><p class="small">Practice trades, the algorithm account and your email settings are saved in a folder called <b>niftyalgo_data</b> on the computer running this app. On a free web host that folder can be wiped when the app restarts, so keep the email values in the host's environment settings instead.</p></div>
+    <div class="card line"><h3>How often it checks</h3><p class="small">Every hour the app reads the latest NIFTY candle, updates the signal, lets the algorithm account act, and sends an alert if the signal changes to Buy or Short. This only happens while the app is running.</p></div>
+  </div>
+</div>
+{% endblock %}
+"""
+
+TEMPLATES["error.html"] = r"""{% extends "base.html" %}
+{% block content %}
+<h1>Something went wrong</h1>
+<p class="lede">{{ message }}</p>
+<p class="muted">The full error is printed in the terminal window where the app is running. Copy it and share it to get help.</p>
+<a class="btn" href="/">Back to the dashboard</a>
+{% endblock %}
+"""
