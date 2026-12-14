@@ -12,9 +12,17 @@ TEMPLATES["base.html"] = r"""<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f4efe6">
 <title>{{ title or 'NiftyAlgo' }} - NiftyAlgo</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script>
+(function(){
+  var html = document.documentElement, qp = new URLSearchParams(location.search);
+  var theme = localStorage.getItem('na-theme');
+  if (theme) html.setAttribute('data-theme', theme);
+  var p = qp.get('presenter');
+  if (p === '1') localStorage.setItem('na-presenter', '1');
+  if (p === '0') localStorage.removeItem('na-presenter');
+  if (localStorage.getItem('na-presenter') === '1') html.setAttribute('data-presenter', '1');
+})();
+</script>
 <style>{{ CSS|safe }}</style>
 </head>
 <body>
@@ -23,7 +31,11 @@ TEMPLATES["base.html"] = r"""<!doctype html>
   <nav class="links" aria-label="Main">
     {% for href, label, key in NAV %}<a href="{{ href }}"{% if key == active %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
   </nav>
-  {% if ticker %}<div class="ticker"><span class="px">{{ '{:,.0f}'.format(ticker.price) }}</span><span class="chip {{ ticker.css }}">{{ ticker.label }}</span></div>{% endif %}
+  <div class="navtools">
+    {% if ticker %}<div class="ticker"><span class="px">{{ '{:,.0f}'.format(ticker.price) }}</span><span class="chip {{ ticker.css }}">{{ ticker.label }}</span></div>{% endif %}
+    <button type="button" id="theme-toggle" class="btn small ghost" aria-label="Switch between light and dark">Dark</button>
+    <button type="button" id="presenter-toggle" class="btn small ghost" aria-label="Toggle presenter mode for a big screen">Presenter</button>
+  </div>
 </div></header>
 <main><div class="wrap">
   {% if sample %}<div class="banner">{{ badge or "Sample data is showing because Yahoo Finance could not be reached. These prices and signals are made up." }} <a href="/refresh">Try live data again</a>.</div>{% endif %}
@@ -31,13 +43,15 @@ TEMPLATES["base.html"] = r"""<!doctype html>
   {% block content %}{% endblock %}
 </div></main>
 <footer><div class="wrap">
-  <p>{{ DISCLAIMER }}</p>
+  <p>{{ DISCLAIMER }} Educational only, not financial advice.</p>
   <p>Practice money is not real money. Nothing here is a recommendation to buy or sell.</p>
+  <p class="credit">NiftyAlgo &middot; Vihaan Jain &middot; IB MYP Personal Project 2026 &middot;
+    <a href="https://github.com/vihaanjain123/nifty-algo">Source on GitHub</a></p>
 </div></footer>
 <nav class="tabbar" aria-label="Main">
   {% for href, label, key in NAV %}<a href="{{ href }}"{% if key == active %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
 </nav>
-<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+<script src="/static/plotly.min.js" charset="utf-8"></script>
 <script>{{ JS_COMMON|safe }}</script>
 {% block scripts %}{% endblock %}
 </body>

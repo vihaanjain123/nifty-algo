@@ -29,3 +29,4 @@ intraday/
 # Editors
 .vscode/
 .idea/
+.claude/

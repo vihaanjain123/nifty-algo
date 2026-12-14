@@ -4,9 +4,22 @@ CSS = r"""
 :root{
   --ink:#f4efe6; --bark:#fcfaf5; --bark2:#ece5d6; --rule:#d8ceb9;
   --text:#2b1e13; --muted:#6a5c48; --sand:#8a5a24; --sand-deep:#d2b88c;
-  --buy:#2d7a3c; --short:#c23b27; --hold:#7a7366; --focus:#d98a0b;
-  --serif:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
-  --sans:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --buy:#2d7a3c; --short:#c23b27; --hold:#7a7366; --focus:#a5560f;
+  --serif:system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  --sans:system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+}
+/* Dark theme: follows the OS by default, or the saved choice from the Dark/Light button. */
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme=light]){
+    --ink:#15120d; --bark:#211c15; --bark2:#29231a; --rule:#3d3527;
+    --text:#f3ede1; --muted:#bcad92; --sand:#e2ac5c; --sand-deep:#5c4a2a;
+    --buy:#6bdb88; --short:#ff8a73; --hold:#b6a98f; --focus:#ffcf70;
+  }
+}
+:root[data-theme=dark]{
+  --ink:#15120d; --bark:#211c15; --bark2:#29231a; --rule:#3d3527;
+  --text:#f3ede1; --muted:#bcad92; --sand:#e2ac5c; --sand-deep:#5c4a2a;
+  --buy:#6bdb88; --short:#ff8a73; --hold:#b6a98f; --focus:#ffcf70;
 }
 *{box-sizing:border-box}
 html{background:var(--ink);scroll-behavior:smooth}
@@ -24,17 +37,24 @@ p{margin:0 0 .8em}
 [hidden]{display:none!important}
 
 /* ---- top bar (glass) ---- */
-.nav{position:sticky;top:0;z-index:40;background:rgba(244,239,230,.8);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);border-bottom:1px solid var(--rule)}
+.nav{position:sticky;top:0;z-index:40;background:color-mix(in srgb, var(--ink) 82%, transparent);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);border-bottom:1px solid var(--rule)}
 .nav .wrap{display:flex;align-items:center;gap:34px;height:64px}
 .brand{font:800 1.4rem/1 var(--serif);letter-spacing:-.03em;color:var(--text);text-decoration:none}
 .links{display:flex;gap:24px;flex:1}
 .links a{color:var(--muted);text-decoration:none;font-weight:600;padding:22px 0 19px;border-bottom:3px solid transparent}
 .links a:hover{color:var(--text)}
 .links a[aria-current=page]{color:var(--text);border-bottom-color:var(--sand)}
+.navtools{display:flex;align-items:center;gap:10px;margin-left:auto}
 .ticker{display:flex;align-items:center;gap:12px;font-weight:600}
 .ticker .px{font-family:var(--serif);font-size:1.15rem}
 .chip{display:inline-block;padding:.15em .7em;border:2px solid currentColor;font-weight:700;font-size:.85rem;border-radius:0}
 .chip.long{color:var(--buy)} .chip.short{color:var(--short)} .chip.hold{color:var(--hold)}
+
+/* ---- presenter mode: bigger text, nav links out of the way, for a big screen ---- */
+html[data-presenter="1"]{font-size:19px}
+html[data-presenter="1"] .links{display:none}
+html[data-presenter="1"] .lede{font-size:1.3rem}
+html[data-presenter="1"] #presenter-toggle{border-color:var(--buy);color:var(--buy)}
 
 /* ---- layout ---- */
 main{padding:46px 0 30px}
@@ -159,6 +179,8 @@ abbr.term:hover::after,abbr.term:focus::after{content:attr(data-def);position:ab
 /* ---- footer + mobile tab bar ---- */
 footer{border-top:1px solid var(--rule);padding:26px 0 40px;color:var(--muted);font-size:.85rem}
 footer p{max-width:70ch}
+footer .credit{margin-top:14px;padding-top:14px;border-top:1px solid var(--rule)}
+footer .credit a{color:var(--sand)}
 .tabbar{display:none}
 @media (max-width:960px){
   .s3,.s4,.s5,.s6,.s7,.s8,.s9{grid-column:span 12}
@@ -171,13 +193,17 @@ footer p{max-width:70ch}
   .wrap{padding:0 18px}
   .links{display:none}
   .nav .wrap{height:56px;justify-content:space-between}
+  #presenter-toggle{display:none}
   main{padding-top:28px}
   dl.ind{grid-template-columns:1fr}
   .vs{grid-template-columns:1fr} .vs>div+div{border-left:0;border-top:1px solid var(--rule)}
-  .tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:50;background:rgba(244,239,230,.9);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-top:1px solid var(--rule);padding-bottom:env(safe-area-inset-bottom)}
+  .tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:50;background:color-mix(in srgb, var(--ink) 90%, transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-top:1px solid var(--rule);padding-bottom:env(safe-area-inset-bottom)}
   .tabbar a{flex:1;text-align:center;padding:13px 2px 12px;color:var(--muted);text-decoration:none;font-size:.78rem;font-weight:700;border-top:3px solid transparent}
   .tabbar a[aria-current=page]{color:var(--text);border-top-color:var(--sand)}
   .toast{bottom:80px;left:12px}
+}
+@media (max-width:420px){
+  .ticker{display:none}
 }
 .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
 .scroll{overflow-x:auto;max-width:100%}
@@ -189,17 +215,29 @@ main,.bento>*{min-width:0}
 
 JS_COMMON = r"""
 const NA = (function(){
-  const C = {ink:'#f4efe6', bark:'#fcfaf5', rule:'#d8ceb9', text:'#2b1e13', muted:'#6a5c48', sand:'#8a5a24',
-             buy:'#2d7a3c', short:'#c23b27', hold:'#7a7366', saffron:'#d98a0b'};
+  // Two chart palettes so Plotly (which needs real colour strings, not CSS variables) still
+  // looks right in dark mode. isDark() is read once per page load, when each chart is drawn.
+  const LIGHT = {ink:'#f4efe6', bark:'#fcfaf5', rule:'#d8ceb9', text:'#2b1e13', muted:'#6a5c48', sand:'#8a5a24',
+                 buy:'#2d7a3c', short:'#c23b27', hold:'#7a7366', saffron:'#d98a0b'};
+  const DARK = {ink:'#15120d', bark:'#211c15', rule:'#3d3527', text:'#f3ede1', muted:'#bcad92', sand:'#e2ac5c',
+                buy:'#6bdb88', short:'#ff8a73', hold:'#b6a98f', saffron:'#ffcf70'};
+  function isDark(){
+    const t = document.documentElement.getAttribute('data-theme');
+    if (t === 'dark') return true;
+    if (t === 'light') return false;
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  }
+  function pal(){ return isDark() ? DARK : LIGHT; }
+  const C = pal();   // read once at page load; a toggle mid-session needs a refresh to recolour charts
   function layout(extra){
     return Object.assign({
       paper_bgcolor:'rgba(0,0,0,0)', plot_bgcolor:'rgba(0,0,0,0)',
-      font:{family:'Plus Jakarta Sans, sans-serif', color:C.text, size:12},
+      font:{family:'system-ui, sans-serif', color:C.text, size:12},
       margin:{l:30, r:58, t:12, b:42},
       xaxis:{gridcolor:C.rule, zeroline:false, showline:false, rangeslider:{visible:false}, type:'category', nticks:7, tickangle:0},
       yaxis:{gridcolor:C.rule, zeroline:false, side:'right'},
       legend:{orientation:'h', y:1.1, x:0, bgcolor:'rgba(0,0,0,0)'},
-      hoverlabel:{bgcolor:'#fcfaf5', bordercolor:C.sand, font:{color:C.text}}
+      hoverlabel:{bgcolor:C.bark, bordercolor:C.sand, font:{color:C.text}}
     }, extra || {});
   }
   function candleTraces(b){
@@ -239,6 +277,36 @@ document.addEventListener('DOMContentLoaded', function(){
   const p = new URLSearchParams(location.search);
   if (p.get('msg')) NA.toast(p.get('msg'), p.get('ok') !== '0');
   if (p.get('msg') && history.replaceState) history.replaceState(null, '', location.pathname + location.hash);
+
+  // Dark/light toggle: saved to localStorage so it's remembered on the next visit.
+  const html = document.documentElement;
+  const themeBtn = document.getElementById('theme-toggle');
+  function isDarkNow(){
+    const t = html.getAttribute('data-theme');
+    if (t === 'dark') return true;
+    if (t === 'light') return false;
+    return window.matchMedia('(prefers-color-scheme: dark)').matches;
+  }
+  function syncThemeLabel(){
+    themeBtn.textContent = isDarkNow() ? 'Light' : 'Dark';
+  }
+  if (themeBtn){
+    syncThemeLabel();
+    themeBtn.addEventListener('click', function(){
+      const next = isDarkNow() ? 'light' : 'dark';
+      html.setAttribute('data-theme', next);
+      localStorage.setItem('na-theme', next);
+      syncThemeLabel();
+    });
+  }
+
+  // Presenter mode toggle: bigger text and no nav clutter, for showing on a big screen.
+  const presenterBtn = document.getElementById('presenter-toggle');
+  if (presenterBtn) presenterBtn.addEventListener('click', function(){
+    const on = html.getAttribute('data-presenter') === '1';
+    if (on){ html.removeAttribute('data-presenter'); localStorage.removeItem('na-presenter'); }
+    else { html.setAttribute('data-presenter', '1'); localStorage.setItem('na-presenter', '1'); }
+  });
 });
 """
 
