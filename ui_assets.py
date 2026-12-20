@@ -122,6 +122,26 @@ table{border-collapse:collapse;width:100%}
 th{text-align:left;color:var(--muted);font-weight:600;font-size:.84rem}
 td,th{padding:9px 10px 9px 0;border-bottom:1px solid var(--rule);vertical-align:top}
 .num{text-align:right}
+/* ---- Proof page ---- */
+.dot{display:inline-block;width:.75em;height:.75em;border-radius:50%;vertical-align:-.05em;margin-right:.25em;background:var(--hold)}
+.dot.ok{background:var(--buy)} .dot.late{background:var(--short)}
+.statgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0}
+.statgrid.wide{grid-template-columns:repeat(4,minmax(0,1fr))}
+.statgrid>div{background:var(--bark2);border-radius:var(--radius-sm);padding:12px;display:flex;flex-direction:column;gap:2px}
+.statgrid b{font-size:1.35rem}
+.row-between{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+table.trades{font-size:.82rem;white-space:nowrap}
+table.trades tr.win td{background:color-mix(in srgb, var(--buy) 9%, transparent)}
+table.trades tr.loss td{background:color-mix(in srgb, var(--short) 9%, transparent)}
+table.trades tr.flat td{background:var(--bark2)}
+table.trades tr.win td:first-child{box-shadow:inset 3px 0 0 var(--buy)}
+table.trades tr.loss td:first-child{box-shadow:inset 3px 0 0 var(--short)}
+table.trades tr.flat td:first-child{box-shadow:inset 3px 0 0 var(--hold)}
+.why-row td{white-space:normal;background:var(--bark2)}
+ul.filters{list-style:none;padding:0;margin:.4em 0;columns:2;font-size:.82rem}
+ul.filters li.ok{color:var(--buy)} ul.filters li.no{color:var(--muted)}
+pre.heartbeat{font-size:.72rem;background:var(--bark2);padding:10px;border-radius:var(--radius-sm);overflow-x:auto;max-height:280px}
+@media (max-width:760px){.statgrid,.statgrid.wide{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .scroll{overflow-x:auto}
 
 /* ---- buttons and inputs ---- */

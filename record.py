@@ -30,6 +30,7 @@ BRANCH = os.environ.get("NIFTYALGO_BRANCH", "main")
 REMOTE = os.environ.get("NIFTYALGO_RECORD_URL",
                         f"https://raw.githubusercontent.com/{REPO}/{BRANCH}/data/forward/v{cfg.VERSION}")
 SOURCE = os.environ.get("NIFTYALGO_RECORD_SOURCE", "auto").lower()
+LOCAL_DIR = os.environ.get("NIFTYALGO_RECORD_DIR", fe.FORWARD_DIR)
 CACHE_SECONDS = 120
 FILES = ("trades.csv", "signals_log.csv", "equity_curve.csv", "state.json", "heartbeat.log")
 
@@ -44,8 +45,8 @@ def _fetch_remote(name):
         return r.read().decode("utf-8")
 
 
-def _read_local(name, folder=fe.FORWARD_DIR):
-    with open(os.path.join(folder, name), encoding="utf-8") as f:
+def _read_local(name, folder=None):
+    with open(os.path.join(folder or LOCAL_DIR, name), encoding="utf-8") as f:
         return f.read()
 
 
