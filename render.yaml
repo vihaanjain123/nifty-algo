@@ -9,6 +9,14 @@ services:
     buildCommand: pip install -r requirements.txt
     startCommand: gunicorn app:app --workers 1 --threads 8 --timeout 60 --bind 0.0.0.0:$PORT
     healthCheckPath: /health
+    # The forward-test workflow commits data files every hour. Don't redeploy for those -
+    # the site reads the record live from GitHub anyway (record.py).
+    buildFilter:
+      ignoredPaths:
+        - data/forward/**
+        - data/backups/**
+        - data/dry_run/**
+        - evidence/**
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.8

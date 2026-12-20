@@ -31,8 +31,11 @@ from markupsafe import Markup
 from werkzeug.exceptions import HTTPException
 
 import algo_core as core
+import forward_engine as fe
 import learn_content as lc
-import paper_trader as pt
+import nse_calendar as cal
+import record
+import strategy_config as strategy
 import practice_trader as pr
 import replay
 import storage
@@ -72,7 +75,17 @@ def term(name, label=None):
 app.jinja_env.globals.update(
     CSS=ui_assets.CSS, JS_COMMON=ui_assets.JS_COMMON, JS_PRACTICE=ui_assets.JS_PRACTICE,
     JS_REPLAY=ui_assets.JS_REPLAY, JS_LEARN=ui_assets.JS_LEARN,
-    NAV=ui.NAV, DISCLAIMER=core.DISCLAIMER, t=term)
+    NAV=ui.NAV, DISCLAIMER=core.DISCLAIMER, t=term, STRATEGY=strategy,
+    FILTER_NAMES=[("uptrend", "Big trend up (price and MA100 above MA400)"),
+                  ("downtrend", "Big trend down (price and MA100 below MA400)"),
+                  ("ma20_above_ma100", "MA20 above MA100"), ("ma20_below_ma100", "MA20 below MA100"),
+                  ("close_above_ma20", "Close above MA20"), ("close_below_ma20", "Close below MA20"),
+                  ("rsi_ok_long", "RSI in the long zone"), ("rsi_ok_short", "RSI in the short zone"),
+                  ("candle_ok_long", "Candle agrees with a long"), ("candle_ok_short", "Candle agrees with a short"),
+                  ("adx_strong", f"ADX above {strategy.ADX_MIN:g}"), ("ma_separated", "MA20/MA100 far enough apart"),
+                  ("not_oscillating", "Price not whipsawing around MA20"), ("atr_justified", "Net move beats ATR"),
+                  ("swing_meaningful", "Recent swing big enough"), ("not_choppy", "All 5 choppy-market checks pass"),
+                  ("not_recovering", "Not bouncing back (shorts only)")])
 
 
 @app.context_processor
@@ -139,13 +152,14 @@ def daily_summary():
     a, _ = core.current_analysis()
     if not a:
         return
-    algo = pt.get_portfolio_status(a["price"])
+    s = record.stats(record.table("trades.csv"), record.table("equity_curve.csv"))
     ps = pr.status()
     day = datetime.now().timetuple().tm_yday
     term_name = list(lc.GLOSSARY)[day % len(lc.GLOSSARY)]
     body = "\n".join([
         f"NIFTY 50 today: {a['label']} at {a['price']:,.2f} ({a['passed']} of 6 checks pass).", "",
-        f"Algorithm account: Rs{algo['portfolio_value']:,.0f} ({algo['total_return']:+.2f}%), {algo['closed_trades']} closed trades.",
+        f"Forward test (v{strategy.VERSION}): Rs{s['equity']:,.0f} ({s['total_return']:+.2f}%), {s['trades']} completed trades; "
+        f"NIFTY buy-and-hold {s['buy_hold_return']:+.2f}%.",
         f"Your practice portfolio: Rs{ps['total']:,.0f} ({ps['return_pct']:+.2f}%).", "",
         f"Word of the day: {term_name}. {lc.GLOSSARY[term_name][0]}"])
     send_email(f"NiftyAlgo daily summary: {a['label']}", body)
@@ -157,27 +171,96 @@ _check_lock = threading.Lock()
 
 
 def run_check(force=False):
-    """Read the latest closed hourly candle once, let the algorithm account act, and email on a new signal."""
+    """Read the latest closed hourly candle for the live display.
+
+    This website never trades or records anything. The real forward-test record is written
+    only by the GitHub Actions workflow (run_forward.py) and read here through record.py, so
+    the Render site, the local app and the repo always show the same trades."""
     with _check_lock:
         a, _ = core.current_analysis(force)
         if not a:
             return None
-        pt.process_bar(a)
         st = storage.load_json("state.json", {})
         if st.get("last_bar") != a["time"]:
-            prev = st.get("last_side", "HOLD")
             signal_history.append({"time": a["time_short"], "price": a["price"], "label": a["label"], "strength": a["strength"]})
             storage.save_json("signal_history.json", list(signal_history))
-            if a["side"] != prev and a["side"] in ("LONG", "SHORT"):
-                subject, body = signal_email(a)
-                threading.Thread(target=send_email, args=(subject, body), daemon=True).start()
             st.update(last_bar=a["time"], last_side=a["side"])
             storage.save_json("state.json", st)
         return a
 
 
+def watchdog(now=None):
+    """Email if the forward-test record has had no successful check for 3+ market hours.
+
+    GitHub Actions cannot warn that GitHub Actions itself stopped, so this second, independent
+    check runs on the web server (and on any page view). At most one email per 3 hours."""
+    now = cal.to_ist(now) if now is not None else cal.now_ist()
+    if not cal.market_is_open(now):
+        return False
+    st = record.state()
+    last = st.get("last_success_ist")
+    if not last or cal.to_ist(last) < cal.to_ist(strategy.FORWARD_START + " 09:15"):
+        if now < cal.to_ist(strategy.FORWARD_START + " 11:30"):
+            return False
+    missed = len(cal.expected_bars(cal.to_ist(last), now - fe.pd.Timedelta(hours=1))) if last else 99
+    if missed < fe.ALERT_GAP_HOURS:
+        return False
+    sent = storage.load_json("watchdog.json", {})
+    if sent.get("last") and (now - cal.to_ist(sent["last"])).total_seconds() < 3 * 3600:
+        return False
+    storage.save_json("watchdog.json", {"last": now.isoformat()})
+    threading.Thread(target=send_email, daemon=True, args=(
+        f"NiftyAlgo v{strategy.VERSION}: no successful check for {missed} market hours",
+        f"The forward-test record's last successful hourly check was {last or 'never'} IST.\n"
+        f"It is now {now.strftime('%Y-%m-%d %H:%M')} IST and NSE is open.\n\n"
+        "Check the GitHub Actions tab of the repository for failed or missing runs.")).start()
+    return True
+
+
+def proof_context():
+    """Everything the Proof page (and the record summaries) show, read from the shared record."""
+    tr, eq, sig = record.table("trades.csv"), record.table("equity_curve.csv"), record.table("signals_log.csv")
+    st = record.state()
+    _, source = record.raw_text("state.json")
+    stats = record.stats(tr, eq)
+    why = record.why_rows(sig, set(tr.get("signal_time_ist", [])) | set(tr.get("exit_signal_time_ist", [])))
+    trades = []
+    for _, t in tr.iloc[::-1].iterrows():
+        row = t.to_dict()
+        pnl = float(row["pnl_inr"] or 0)
+        row["css"] = "win" if pnl > 0 else "loss" if pnl < 0 else "flat"
+        row["why_entry"], row["why_exit"] = why.get(row["signal_time_ist"]), why.get(row["exit_signal_time_ist"])
+        trades.append(row)
+    pos = st.get("position")
+    if pos:
+        pos = dict(pos, stop=fe.stop_level(pos))
+    start = st.get("forward_start") or strategy.FORWARD_START
+    now = cal.now_ist()
+    started = now >= cal.to_ist(start + " 09:15")
+    health, health_text = record.health(st, now)
+    ok_rows = sig[sig["status"] == "OK"] if len(sig) else sig
+    return {
+        "version": strategy.VERSION, "frozen": strategy.FROZEN_DATE, "start": start, "repo": record.REPO,
+        "days": (now.normalize() - cal.to_ist(start)).days + 1 if started else 0,
+        "checks": int(st.get("checks_completed") or 0),
+        "skipped": int((sig["status"] == "SKIPPED").sum()) if len(sig) else 0,
+        "last_checked": st.get("last_run_ist"), "health": health, "health_text": health_text, "source": source,
+        "capital0": strategy.STARTING_CAPITAL, "cost": f"{strategy.COST_PER_SIDE * 100:g}%",
+        "stats": stats, "trades": trades, "position": pos, "pending": st.get("pending"),
+        "equity": {"x": list(eq["bar_time_ist"]), "strategy": [float(x) for x in eq["equity_inr"]],
+                   "buy_hold": [float(x) for x in eq["buy_hold_inr"]]},
+        "recent": [r for _, r in sig.iloc[::-1].head(12).iterrows()],
+        "heartbeat": list(reversed(record.heartbeat_lines(n=12))),
+        "checks_ok": int(len(ok_rows)),
+    }
+
+
 def scheduled_check():
     print(f"\n[{datetime.now().strftime('%Y-%m-%d %H:%M')}] Hourly check running...")
+    try:
+        watchdog()
+    except Exception:
+        traceback.print_exc()
     try:
         a = run_check(force=True)
         if a:
@@ -244,7 +327,7 @@ def dashboard():
     df, _ = core.get_data()
     price = a["price"] if a else float(df["Close"].iloc[-1])
     return render_template("dashboard.html", title="Dashboard", active="dashboard", a=a,
-                           chart=core.chart_payload(df), algo=pt.get_portfolio_status(price),
+                           chart=core.chart_payload(df), rec=proof_context(),
                            history=list(reversed(signal_history))[:12])
 
 
@@ -267,8 +350,8 @@ def practice():
     a, _ = core.current_analysis()
     ps = pr.status(sid())
     prices = {n: pr.price_of(n)[0] for n in pr.SYMBOLS}
-    algo = pt.get_portfolio_status(a["price"] if a else 0)
-    return render_template("practice.html", title="Practice", active="practice", a=a, ps=ps, prices=prices, algo=algo)
+    return render_template("practice.html", title="Practice", active="practice", a=a, ps=ps, prices=prices,
+                           rec=proof_context())
 
 
 @app.route("/practice/buy", methods=["POST"])
@@ -295,12 +378,6 @@ def practice_sell():
 def practice_reset():
     pr.reset(sid())
     return back("/practice#portfolio", "Practice portfolio reset to Rs1,00,000.")
-
-
-@app.route("/practice/algo-reset", methods=["POST"])
-def practice_algo_reset():
-    pt.reset_live()
-    return back("/practice#algo", "Algorithm account reset to Rs1,00,000.")
 
 
 # ---- replay API (each visitor's round is kept separate by sid(), see replay.py)
@@ -330,6 +407,23 @@ def api_replay_act():
     state, msg = replay.act(str(body.get("action", "")), body.get("pct", 50), sid())
     ok = bool(state) and not msg.startswith(("You already", "You have no", "This round", "Unknown", "Start a"))
     return jsonify({"ok": ok, "message": msg, "state": replay.public_state(state)})
+
+
+@app.route("/proof")
+def proof():
+    return render_template("proof.html", title="Proof", active="proof", rec=proof_context(), light_default=True)
+
+
+@app.route("/proof/<name>.csv")
+def proof_csv(name):
+    """The raw record files, exactly as committed, for the Export CSV buttons."""
+    if name not in ("trades", "signals_log", "equity_curve"):
+        return "Not found", 404
+    text, _ = record.raw_text(f"{name}.csv")
+    if text is None:
+        text = ",".join({"trades": fe.TRADE_COLS, "signals_log": fe.SIGNAL_COLS, "equity_curve": fe.EQUITY_COLS}[name]) + "\n"
+    return app.response_class(text, mimetype="text/csv", headers={
+        "Content-Disposition": f"attachment; filename=niftyalgo_v{strategy.VERSION}_{name}.csv"})
 
 
 @app.route("/learn")

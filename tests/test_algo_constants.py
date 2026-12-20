@@ -53,3 +53,21 @@ def test_position_sizing_range_is_20_to_80_percent():
 def test_starting_capital_is_one_lakh():
     assert pt.STARTING_CAPITAL == 100000.0
     assert prac.START_CASH == 100000.0
+
+
+def test_every_rule_comes_from_the_one_frozen_config_file():
+    import json
+    import strategy_config as cfg
+    raw = json.load(open(cfg.CONFIG_FILE))
+    assert raw["version"] == "1.0"
+    assert core.ADX_MIN == raw["adx_min"]
+    assert core.TRAILING_STOP_PCT == raw["trailing_stop_pct"]
+    assert core.MIN_HOLD_BARS == raw["min_hold_bars"] and core.COOLDOWN_BARS == raw["cooldown_bars"]
+    assert pt.COST_PER_SIDE == raw["cost_per_side"]
+    assert (pt.MIN_ALLOC, pt.MAX_ALLOC) == (raw["min_alloc_pct"], raw["max_alloc_pct"])
+
+
+def test_learn_page_quotes_the_configured_adx_not_a_hard_coded_number():
+    import learn_content as lc
+    assert f"ADX above {core.ADX_MIN:g}" in lc.GLOSSARY["ADX"][1]
+    assert any(f"ADX above {core.ADX_MIN:g}" in " ".join(l["body"]) for l in lc.LESSONS)

@@ -1,7 +1,7 @@
 """Page templates for NiftyAlgo (Jinja, held in a dict so the app needs no template folder)."""
 
-NAV = [("/", "Home", "home"), ("/dashboard", "Dashboard", "dashboard"), ("/practice", "Practice", "practice"),
-       ("/learn", "Learn", "learn"), ("/settings", "Settings", "settings")]
+NAV = [("/", "Home", "home"), ("/dashboard", "Dashboard", "dashboard"), ("/proof", "Proof", "proof"),
+       ("/practice", "Practice", "practice"), ("/learn", "Learn", "learn"), ("/settings", "Settings", "settings")]
 
 TEMPLATES = {}
 
@@ -17,6 +17,7 @@ TEMPLATES["base.html"] = r"""<!doctype html>
   var html = document.documentElement, qp = new URLSearchParams(location.search);
   var theme = localStorage.getItem('na-theme');
   if (theme) html.setAttribute('data-theme', theme);
+  {% if light_default %}else html.setAttribute('data-theme', 'light');{% endif %}
   var p = qp.get('presenter');
   if (p === '1') localStorage.setItem('na-presenter', '1');
   if (p === '0') localStorage.removeItem('na-presenter');
@@ -45,6 +46,7 @@ TEMPLATES["base.html"] = r"""<!doctype html>
 <footer><div class="wrap">
   <p>{{ DISCLAIMER }}</p>
   <p>Practice money is not real money. Nothing here is a recommendation to buy or sell.</p>
+  <p>Strategy v{{ STRATEGY.VERSION }} &middot; frozen {{ STRATEGY.FROZEN_DATE }} &middot; forward test from {{ STRATEGY.FORWARD_START }} &middot; <a href="/proof">Proof</a></p>
   <p class="credit">NiftyAlgo &middot; Vihaan Jain &middot; IB MYP Personal Project 2026 &middot;
     <a href="https://github.com/vihaanjain123/nifty-algo">Source on GitHub</a></p>
 </div></footer>
@@ -137,7 +139,7 @@ TEMPLATES["dashboard.html"] = r"""{% extends "base.html" %}
 {% else %}
 <section class="bento">
   <div class="s7">
-    <p class="muted">NIFTY 50, hourly candle of {{ a.time_short }}</p>
+    <p class="muted">NIFTY 50, hourly candle of {{ a.time_short }} &middot; strategy v{{ STRATEGY.VERSION }} (frozen {{ STRATEGY.FROZEN_DATE }})</p>
     <div class="verdict {{ a.css }}" role="status">{{ a.label }}.</div>
     <p class="lede">
       {% if a.side == 'HOLD' %}{{ a.passed }} of 6 checks pass for a {{ a.lean|lower }}, so the algorithm waits.
@@ -194,35 +196,13 @@ TEMPLATES["dashboard.html"] = r"""{% extends "base.html" %}
     </div>
     <div class="card line">
       <h3>When the algorithm gets out</h3>
-      <p>It leaves a trade when the 20-bar and 100-bar averages cross against it, or when price falls 1.5% from its best level since entry (a {{ t('Trailing stop') }}). It always holds at least six hours, and after a stop it waits six hours before trading again.</p>
+      <p>It leaves a trade when the 20-bar and 100-bar averages cross against it, or when price moves {{ '%g' % (STRATEGY.TRAILING_STOP_PCT * 100) }}% against it from its best level since entry (a {{ t('Trailing stop') }}). It always holds at least {{ STRATEGY.MIN_HOLD_BARS }} hourly candles, and after a stop it waits {{ STRATEGY.COOLDOWN_BARS }} candles before trading again. Every order fills at the next candle's open.</p>
     </div>
   </div>
 </section>
 
-<section class="bento section-gap">
-  <div class="s4">
-    <h2>Algorithm account</h2>
-    <p class="muted small">Virtual Rs1,00,000. It trades by itself every hour while this app is open.</p>
-    <div class="bignum">{{ '₹{:,.0f}'.format(algo.portfolio_value) }}</div>
-    <p class="{{ 'pos' if algo.total_pnl >= 0 else 'neg' }}"><b>{{ '{:+.2f}'.format(algo.total_return) }}%</b> ({{ '₹{:,.0f}'.format(algo.total_pnl) }})</p>
-    <p class="small">{{ algo.closed_trades }} closed trades. Win rate {{ algo.win_rate }}%.</p>
-    {% if algo.position %}
-      <div class="card tight line"><b>Open {{ algo.position.direction|lower }}</b> since {{ algo.position.time }}<br>
-      Entry {{ '{:,.2f}'.format(algo.position.entry_price) }}, {{ algo.position.alloc_pct }}% of capital, now <span class="{{ 'pos' if algo.unrealised_pnl >= 0 else 'neg' }}">{{ '₹{:,.0f}'.format(algo.unrealised_pnl) }}</span></div>
-    {% else %}<p class="muted">No open position.</p>{% endif %}
-  </div>
-  <div class="s8 scroll">
-    <h2>Algorithm trades</h2>
-    <table>
-      <tr><th>Time</th><th>Action</th><th>Side</th><th class="num">Price</th><th class="num">Strength</th><th class="num">Result</th></tr>
-      {% for t_ in algo.trade_history[:8] %}
-      <tr><td>{{ t_.timestamp }}</td><td>{{ 'Open' if t_.type == 'OPEN' else 'Close' }}</td><td>{{ t_.direction }}</td>
-        <td class="num">{{ '{:,.2f}'.format(t_.entry_price if t_.type == 'OPEN' else t_.exit_price) }}</td>
-        <td class="num">{{ t_.strength if t_.strength is not none else '' }}</td>
-        <td class="num {{ '' if t_.pnl is none else ('pos' if t_.pnl >= 0 else 'neg') }}">{{ '' if t_.pnl is none else '₹{:,.0f}'.format(t_.pnl) }}</td></tr>
-      {% else %}<tr><td colspan="6" class="muted">No trades yet. The algorithm waits until every check lines up.</td></tr>{% endfor %}
-    </table>
-  </div>
+<section class="section-gap">
+  {% include "_record_summary.html" %}
 </section>
 
 <section class="bento section-gap">
@@ -307,28 +287,7 @@ TEMPLATES["practice.html"] = r"""{% extends "base.html" %}
 </div>
 
 <div data-panel="algo" hidden>
-  <div class="bento">
-    <div class="s5 card offset">
-      <h2>The algorithm's own account</h2>
-      <p class="muted">Virtual Rs1,00,000. It follows the dashboard's rules, uses 20% to 80% of its money depending on signal strength, and acts once per new hourly candle while this app is running.</p>
-      <div class="bignum">{{ '₹{:,.0f}'.format(algo.portfolio_value) }}</div>
-      <p class="{{ 'pos' if algo.total_pnl >= 0 else 'neg' }}"><b>{{ '{:+.2f}'.format(algo.total_return) }}%</b> ({{ '₹{:,.0f}'.format(algo.total_pnl) }})</p>
-      <p>Closed trades: {{ algo.closed_trades }}. {{ t('Win rate') }}: {{ algo.win_rate }}%.</p>
-      {% if algo.position %}<p><b>Open {{ algo.position.direction|lower }}</b> at {{ '{:,.2f}'.format(algo.position.entry_price) }} using {{ algo.position.alloc_pct }}% of capital.</p>{% else %}<p class="muted">No open position.</p>{% endif %}
-    </div>
-    <div class="s7 scroll">
-      <h3>Its trades</h3>
-      <table><tr><th>Time</th><th>Action</th><th>Side</th><th class="num">Price</th><th class="num">Strength</th><th class="num">Result</th></tr>
-        {% for t_ in algo.trade_history[:15] %}
-        <tr><td>{{ t_.timestamp }}</td><td>{{ 'Open' if t_.type == 'OPEN' else 'Close' }}</td><td>{{ t_.direction }}</td>
-          <td class="num">{{ '{:,.2f}'.format(t_.entry_price if t_.type == 'OPEN' else t_.exit_price) }}</td>
-          <td class="num">{{ t_.strength if t_.strength is not none else '' }}</td>
-          <td class="num {{ '' if t_.pnl is none else ('pos' if t_.pnl >= 0 else 'neg') }}">{{ '' if t_.pnl is none else '₹{:,.0f}'.format(t_.pnl) }}</td></tr>
-        {% else %}<tr><td colspan="6" class="muted">No trades yet. It only trades when every check lines up, which is not often.</td></tr>{% endfor %}
-      </table>
-      <form method="post" action="/practice/algo-reset" style="margin-top:14px"><button class="btn small ghost" type="submit">Reset the algorithm account</button></form>
-    </div>
-  </div>
+  {% include "_record_summary.html" %}
 </div>
 
 <div data-panel="replay" id="replay" hidden>
@@ -452,7 +411,7 @@ TEMPLATES["learn.html"] = r"""{% extends "base.html" %}
 TEMPLATES["settings.html"] = r"""{% extends "base.html" %}
 {% block content %}
 <h1>Settings</h1>
-<p class="lede">Set up email so the app can tell you when the signal changes.</p>
+<p class="lede">Set up email for the daily summary and for a warning if the forward test's hourly checks stop. Trade and signal alerts for the forward test are sent by the GitHub Actions workflow, using the repository's secrets.</p>
 <div class="bento section-gap">
   {% if public_site %}
   <div class="s7 card offset">
@@ -477,7 +436,7 @@ TEMPLATES["settings.html"] = r"""{% extends "base.html" %}
   {% endif %}
   <div class="s5 stack">
     <div class="card line"><h3>Where your data is kept</h3><p class="small">Practice trades, the algorithm account and your email settings are saved in a folder called <b>niftyalgo_data</b> on the computer running this app. On a free web host that folder can be wiped when the app restarts, so keep the email values in the host's environment settings instead.</p></div>
-    <div class="card line"><h3>How often it checks</h3><p class="small">Every hour the app reads the latest NIFTY candle, updates the signal, lets the algorithm account act, and sends an alert if the signal changes to Buy or Short. This only happens while the app is running.</p></div>
+    <div class="card line"><h3>How often it checks</h3><p class="small">The forward test runs on GitHub Actions 5 minutes after every hourly NSE candle closes, whether or not this app is running, and emails entries, exits, signal changes and errors. While this app is running it also refreshes the signal on screen every hour and emails a warning if the forward test has had no successful check for 3 market hours.</p></div>
   </div>
 </div>
 {% endblock %}
@@ -489,5 +448,162 @@ TEMPLATES["error.html"] = r"""{% extends "base.html" %}
 <p class="lede">{{ message }}</p>
 <p class="muted">The full error is in the server log, not shown here. If this keeps happening, that's worth reporting.</p>
 <a class="btn" href="/">Back to the dashboard</a>
+{% endblock %}
+"""
+
+# ---------------------------------------------------------------- forward-test record
+# A short summary of the real forward record, shown on the Dashboard and Practice pages.
+TEMPLATES["_record_summary.html"] = r"""
+<div class="card offset">
+  <h2>The algorithm's forward paper test</h2>
+  <p class="muted small">Strategy v{{ rec.version }} (frozen {{ rec.frozen }}). Rs{{ '{:,.0f}'.format(rec.capital0) }} of paper money from {{ rec.start }}.
+    Every hourly check is run and committed to GitHub automatically, so every version of this site shows the same record.</p>
+  <p><span class="dot {{ rec.health }}" aria-hidden="true"></span> {{ rec.health_text }}</p>
+  <div class="statgrid">
+    <div><span class="muted small">Portfolio value</span><b>{{ '₹{:,.0f}'.format(rec.stats.equity) }}</b><span class="small">{{ '{:+.2f}'.format(rec.stats.total_return) }}%</span></div>
+    <div><span class="muted small">NIFTY buy-and-hold</span><b>{{ '₹{:,.0f}'.format(rec.stats.buy_hold) }}</b><span class="small">{{ '{:+.2f}'.format(rec.stats.buy_hold_return) }}%</span></div>
+    <div><span class="muted small">Completed trades</span><b>{{ rec.stats.trades }}</b><span class="small">{{ rec.checks }} checks logged</span></div>
+  </div>
+  {% if rec.position %}<p class="small"><b>Open {{ rec.position.direction|lower }}</b> (trade #{{ rec.position.trade_id }}) since {{ rec.position.entry_time }} at {{ '{:,.2f}'.format(rec.position.entry_price) }}, {{ rec.position.alloc_pct }}% of capital.</p>{% endif %}
+  <a class="btn small" href="/proof">See every trade on the Proof page</a>
+</div>
+"""
+
+TEMPLATES["proof.html"] = r"""{% extends "base.html" %}
+{% block content %}
+<section>
+  <p class="eyebrow">Forward paper test &middot; real, live, append-only</p>
+  <h1>Proof</h1>
+  <p class="lede">Every hour NSE is open, an automated GitHub workflow checks the newest closed NIFTY 50 candle with the frozen rules below and commits the result to the public repository. Nothing on this page is chosen, edited or filtered by hand. Losing trades are shown exactly like winning ones.</p>
+</section>
+
+<section class="bento section-gap">
+  <div class="s4 card tight">
+    <h3>Strategy version</h3>
+    <p class="bignum" style="margin:0">v{{ rec.version }}</p>
+    <p class="small">Frozen {{ rec.frozen }} (git tag <code>strategy-v{{ rec.version }}-frozen</code>). Rules: <a href="https://github.com/{{ rec.repo }}/blob/main/strategy_config.json">strategy_config.json</a>.</p>
+  </div>
+  <div class="s4 card tight">
+    <h3>Forward test started: {{ rec.start }}</h3>
+    <p class="small">{{ rec.days }} day{{ '' if rec.days == 1 else 's' }} running &middot; {{ rec.checks }} hourly checks completed &middot; {{ rec.skipped }} skipped (each with a reason)</p>
+    <p class="small muted">Starting capital Rs{{ '{:,.0f}'.format(rec.capital0) }} paper money. Costs {{ rec.cost }} per side.</p>
+  </div>
+  <div class="s4 card tight">
+    <h3><span class="dot {{ rec.health }}" aria-hidden="true"></span> System health</h3>
+    <p class="small">Last checked: {{ rec.last_checked or 'not yet' }}{% if rec.last_checked %} IST{% endif %}</p>
+    <p class="small">{{ rec.health_text }}</p>
+    <p class="small muted">Record read from {{ rec.source }}. <a href="https://github.com/{{ rec.repo }}/commits/main/data/forward/v{{ rec.version }}">Commit history</a> &middot; <a href="https://github.com/{{ rec.repo }}/actions">Workflow runs</a></p>
+  </div>
+</section>
+
+<section class="section-gap">
+  <h2>Results so far</h2>
+  {% if rec.stats.too_few %}<div class="banner">Too few trades to draw conclusions. {{ rec.stats.trades }} completed trade{{ '' if rec.stats.trades == 1 else 's' }} so far; at least 30 are needed before the numbers below say much about the strategy.</div>{% endif %}
+  <div class="statgrid wide">
+    <div><span class="muted small">Completed trades</span><b>{{ rec.stats.trades }}</b><span class="small">{{ rec.stats.wins }} gain, {{ rec.stats.losses }} loss or zero</span></div>
+    <div><span class="muted small">Win rate</span><b>{{ 'n/a' if rec.stats.win_rate is none else rec.stats.win_rate ~ '%' }}</b></div>
+    <div><span class="muted small">Average gain</span><b>{{ 'n/a' if rec.stats.avg_win is none else '₹{:,.0f}'.format(rec.stats.avg_win) }}</b></div>
+    <div><span class="muted small">Average loss</span><b>{{ 'n/a' if rec.stats.avg_loss is none else '₹{:,.0f}'.format(rec.stats.avg_loss) }}</b></div>
+    <div><span class="muted small">Profit factor</span><b>{{ 'n/a' if rec.stats.profit_factor is none else rec.stats.profit_factor }}</b></div>
+    <div><span class="muted small">Strategy return</span><b>{{ '{:+.2f}'.format(rec.stats.total_return) }}%</b><span class="small">{{ '₹{:,.0f}'.format(rec.stats.equity) }}</span></div>
+    <div><span class="muted small">NIFTY buy-and-hold</span><b>{{ '{:+.2f}'.format(rec.stats.buy_hold_return) }}%</b><span class="small">{{ '₹{:,.0f}'.format(rec.stats.buy_hold) }}</span></div>
+    <div><span class="muted small">Max drawdown</span><b>{{ 'n/a' if rec.stats.max_drawdown is none else '{:.2f}'.format(rec.stats.max_drawdown) ~ '%' }}</b><span class="small">buy-and-hold {{ 'n/a' if rec.stats.buy_hold_max_drawdown is none else '{:.2f}'.format(rec.stats.buy_hold_max_drawdown) ~ '%' }}</span></div>
+  </div>
+  <p class="small muted">Computed only from trades recorded in this forward test (not from any backtest). Fees paid: ₹{{ '{:,.2f}'.format(rec.stats.fees) }}.</p>
+</section>
+
+<section class="section-gap">
+  <h2>Equity vs NIFTY buy-and-hold</h2>
+  <p class="small muted">Both start with Rs{{ '{:,.0f}'.format(rec.capital0) }} on {{ rec.start }}. One point per hourly candle.</p>
+  {% if rec.equity.x %}<div id="proof-chart" class="chart" style="height:360px"></div>
+  {% else %}<div class="card tight muted">The chart fills in from the first hourly check on {{ rec.start }}.</div>{% endif %}
+</section>
+
+{% if rec.position or rec.pending %}
+<section class="section-gap card tight line">
+  {% if rec.position %}<p><b>Open trade #{{ rec.position.trade_id }}: {{ rec.position.direction }}</b> since {{ rec.position.entry_time }} IST at {{ '{:,.2f}'.format(rec.position.entry_price) }} &middot; {{ rec.position.alloc_pct }}% of capital (₹{{ '{:,.0f}'.format(rec.position.invested) }}) &middot; held {{ rec.position.bars }} bar{{ '' if rec.position.bars == 1 else 's' }} &middot; trailing stop now {{ '{:,.2f}'.format(rec.position.stop) }}. It appears in the table below once it closes.</p>{% endif %}
+  {% if rec.pending %}<p><b>Order waiting:</b> {{ rec.pending.type|lower }} {{ rec.pending.direction or '' }} decided on the {{ rec.pending.signal_time }} candle{% if rec.pending.reason %} ({{ rec.pending.reason }}){% endif %}. It fills at the next candle's open.</p>{% endif %}
+</section>
+{% endif %}
+
+<section class="section-gap">
+  <div class="row-between">
+    <h2>Every trade, newest first</h2>
+    <a class="btn small ghost" href="/proof/trades.csv" download>Export CSV</a>
+  </div>
+  <p class="small muted">Green = closed with a gain, red = closed with a loss, grey = zero. Times are IST. Each trade's signal is decided on a closed candle and filled at the next candle's open.</p>
+  <div class="scroll">
+  <table class="trades">
+    <tr><th>#</th><th>Dir.</th><th>Signal</th><th>Entry</th><th class="num">Entry price</th><th class="num">Strength</th><th class="num">Size</th><th class="num">Capital used</th><th class="num">Stop</th><th>Exit</th><th class="num">Exit price</th><th>Exit reason</th><th class="num">Bars</th><th class="num">Fees</th><th class="num">P&amp;L</th><th class="num">P&amp;L %</th><th class="num">Running capital</th><th></th></tr>
+    {% for t_ in rec.trades %}
+    <tr class="{{ t_.css }}">
+      <td>{{ t_.trade_id }}</td><td>{{ t_.direction }}</td><td>{{ t_.signal_time_ist }}</td><td>{{ t_.entry_time_ist }}</td>
+      <td class="num">{{ t_.entry_price }}</td><td class="num">{{ t_.strength }}</td><td class="num">{{ t_.position_size_pct }}%</td>
+      <td class="num">{{ t_.capital_used_inr }}</td><td class="num">{{ t_.stop_level_at_exit }}</td><td>{{ t_.exit_time_ist }}</td>
+      <td class="num">{{ t_.exit_price }}</td><td>{{ t_.exit_reason }}</td><td class="num">{{ t_.bars_held }}</td>
+      <td class="num">{{ t_.fees_inr }}</td><td class="num"><b>{{ t_.pnl_inr }}</b></td><td class="num">{{ t_.pnl_pct }}%</td><td class="num">{{ t_.running_capital_inr }}</td>
+      <td><button type="button" class="btn small ghost why-btn" aria-expanded="false" aria-controls="why-{{ t_.trade_id }}">Why?</button></td>
+    </tr>
+    <tr class="why-row" id="why-{{ t_.trade_id }}" hidden><td colspan="18">
+      <div class="bento">
+        {% for label, w in [('Why it entered', t_.why_entry), ('Why it exited', t_.why_exit)] %}
+        <div class="s6">
+          <h4>{{ label }} &mdash; candle {{ w.bar_time_ist if w else '?' }}</h4>
+          {% if w %}
+          <p class="small">Close {{ w.close }} &middot; MA20 {{ w.ma20 }} &middot; MA100 {{ w.ma100 }} &middot; MA400 {{ w.ma400 }} &middot; RSI {{ w.rsi }} &middot; ADX {{ w.adx }} &middot; ATR10 {{ w.atr10 }} &middot; MA gap {{ w.ma_separation_pct }}% &middot; MA20 crosses {{ w.ma20_crosses }} &middot; candle: {{ w.pattern }}</p>
+          <ul class="filters">{% for key, name in FILTER_NAMES %}<li class="{{ 'ok' if w[key] == 'True' else 'no' }}">{{ '✓' if w[key] == 'True' else '✗' }} {{ name }}</li>{% endfor %}</ul>
+          <p class="small"><b>Signal:</b> {{ w.signal }} (strength {{ w.strength }}) &middot; <b>Action:</b> {{ w.action }}</p>
+          {% else %}<p class="small muted">No logged check for this candle.</p>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </td></tr>
+    {% else %}
+    <tr><td colspan="18" class="muted">No completed trades yet. A trade appears here, win or lose, as soon as it closes.</td></tr>
+    {% endfor %}
+  </table>
+  </div>
+</section>
+
+<section class="bento section-gap">
+  <div class="s7 scroll">
+    <h2>Latest hourly checks</h2>
+    <table>
+      <tr><th>Candle</th><th>Checked</th><th class="num">Close</th><th>Signal</th><th>What it did</th></tr>
+      {% for s in rec.recent %}
+      <tr><td>{{ s.bar_time_ist or '-' }}</td><td>{{ s.check_time_ist }}</td><td class="num">{{ s.close }}</td><td>{{ s.signal or s.status }}</td><td class="small">{{ s.note or s.action }}</td></tr>
+      {% else %}<tr><td colspan="5" class="muted">No checks logged yet.</td></tr>{% endfor %}
+    </table>
+    <p class="small"><a href="/proof/signals_log.csv" download>Download the full check log (CSV)</a> &middot; <a href="/proof/equity_curve.csv" download>equity curve (CSV)</a></p>
+  </div>
+  <div class="s5">
+    <h2>Heartbeat</h2>
+    <pre class="heartbeat">{% for l in rec.heartbeat %}{{ l }}
+{% else %}No runs yet.{% endfor %}</pre>
+    <h3>How to check this yourself</h3>
+    <p class="small">Every check is a timestamped commit by GitHub Actions in the public repository, and trades are only ever appended. Clone the repo and run <code>python verify_log.py</code>: it recomputes every trade from the record and compares the files with every earlier commit.</p>
+  </div>
+</section>
+<p class="small muted">Paper trading for education only. No real money. Not financial advice.</p>
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){
+  const eq = {{ rec.equity|tojson }};
+  if (eq.x && eq.x.length && document.getElementById('proof-chart')) {
+    NA.plot('proof-chart', [
+      {type:'scatter', mode:'lines', x:eq.x, y:eq.strategy, name:'Strategy v{{ rec.version }} (paper)', line:{color:NA.C.sand, width:2}},
+      {type:'scatter', mode:'lines', x:eq.x, y:eq.buy_hold, name:'NIFTY 50 buy-and-hold', line:{color:NA.C.muted, width:1.6, dash:'dash'}}
+    ], {yaxis:{gridcolor:NA.C.rule, zeroline:false, side:'right', tickprefix:'₹'}});
+  }
+  document.querySelectorAll('.why-btn').forEach(function(b){
+    b.addEventListener('click', function(){
+      const row = document.getElementById(b.getAttribute('aria-controls'));
+      row.hidden = !row.hidden;
+      b.setAttribute('aria-expanded', String(!row.hidden));
+    });
+  });
+})();
+</script>
 {% endblock %}
 """

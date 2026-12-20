@@ -1,0 +1,44 @@
+# Weekly snapshot of the forward record into data/backups/YYYY-MM-DD/ (Saturday 11:30 IST),
+# and on the first Saturday of a month, the previous month's evidence pack in evidence/YYYY-MM/.
+name: Forward test - weekly backup and monthly evidence
+
+on:
+  schedule:
+    - cron: "0 6 * * 6"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: forward-record
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements-tools.txt
+      - name: Snapshot and evidence
+        run: |
+          day=$(TZ=Asia/Kolkata date +%F)
+          mkdir -p "data/backups/$day"
+          cp -r data/forward "data/backups/$day/"
+          if [ "$(TZ=Asia/Kolkata date +%d)" -le 7 ]; then
+            NIFTYALGO_RECORD_SOURCE=local python make_evidence.py --month "$(TZ=Asia/Kolkata date -d '-10 days' +%Y-%m)"
+          fi
+      - name: Commit
+        run: |
+          git config user.name "niftyalgo-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/backups evidence
+          git diff --cached --quiet && exit 0
+          git commit -m "Weekly backup $(TZ=Asia/Kolkata date +%F) IST"
+          for i in 1 2 3 4; do git push && exit 0; sleep $((2 ** i)); git pull --rebase; done
+          exit 1

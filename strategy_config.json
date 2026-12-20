@@ -1,0 +1,36 @@
+{
+  "_readme": "Strategy v1.0 - FROZEN. Every rule the live/forward algorithm uses is in this file. Do not edit these numbers. Any change must become a new version (new file values, new version string, new forward_start date and a new record folder) - old trades are never rewritten.",
+  "version": "1.0",
+  "frozen_date": "2026-12-20",
+  "forward_start": "2027-01-04",
+  "symbol": "^NSEI",
+  "timezone": "Asia/Kolkata",
+
+  "starting_capital_inr": 100000.0,
+  "cost_per_side": 0.0003,
+  "min_alloc_pct": 20.0,
+  "max_alloc_pct": 80.0,
+  "trailing_stop_pct": 0.015,
+  "min_hold_bars": 6,
+  "cooldown_bars": 6,
+  "execution": "signal on a fully closed hourly candle; entry and exit fill at the NEXT candle's open",
+
+  "ma_fast": 20,
+  "ma_mid": 100,
+  "ma_slow": 400,
+  "rsi_period": 14,
+  "adx_period": 14,
+  "atr_period": 10,
+
+  "adx_min": 20,
+  "ma_separation_min_pct": 0.35,
+  "swing_min_pct": 0.007,
+  "atr_justified_mult": 0.35,
+  "max_ma20_crosses": 4,
+  "recovery_tolerance": 1.005,
+
+  "rsi_long_low": 20,
+  "rsi_long_high": 65,
+  "rsi_short_low": 35,
+  "rsi_short_high": 75
+}

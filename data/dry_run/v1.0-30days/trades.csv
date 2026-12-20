@@ -1,0 +1,4 @@
+trade_id,strategy_version,record_type,direction,signal_time_ist,entry_time_ist,entry_price,strength,position_size_pct,capital_used_inr,units,initial_stop,stop_level_at_exit,exit_signal_time_ist,exit_time_ist,exit_price,exit_reason,bars_held,fees_inr,pnl_inr,pnl_pct,running_capital_inr
+1,1.0,backtest/dry-run,LONG,2026-11-16 09:15,2026-11-16 10:15,25302.0,82,69.2,69200.0,2.735,24922.47,25413.59,2026-11-23 14:15,2026-11-23 15:15,25366.4,TRAILING STOP,40,41.52,134.61,0.195,100134.61
+2,1.0,backtest/dry-run,LONG,2026-11-25 14:15,2026-11-25 15:15,25791.25,56,53.6,53672.15,2.081,25404.38,25599.85,2026-12-02 10:15,2026-12-02 11:15,25594.05,TRAILING STOP,31,32.2,-442.57,-0.825,99692.04
+3,1.0,backtest/dry-run,LONG,2026-12-04 10:15,2026-12-04 11:15,25788.4,50,50.0,49846.02,1.9329,25401.57,25703.03,2026-12-11 10:15,2026-12-11 11:15,25640.4,TRAILING STOP,35,29.91,-315.98,-0.634,99376.06
