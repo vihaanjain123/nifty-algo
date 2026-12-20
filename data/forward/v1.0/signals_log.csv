@@ -1,2 +1,3 @@
 check_time_ist,bar_time_ist,status,note,strategy_version,record_type,open,high,low,close,ma20,ma100,ma400,rsi,adx,atr10,ma_separation_pct,ma20_crosses,net_move_10,pattern,adx_strong,ma_separated,not_oscillating,atr_justified,swing_meaningful,not_choppy,not_recovering,uptrend,downtrend,ma20_above_ma100,ma20_below_ma100,close_above_ma20,close_below_ma20,rsi_ok_long,rsi_ok_short,candle_ok_long,candle_ok_short,signal,strength,alloc_pct,action,position,cooldown_left
 2026-12-20 10:07,,SKIPPED,SKIPPED: market closed - weekend,1.0,forward,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,FLAT,0
+2026-12-20 10:07,,SKIPPED,SKIPPED: market closed - weekend,1.0,forward,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,FLAT,0
