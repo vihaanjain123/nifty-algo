@@ -159,7 +159,7 @@ def append_rows(path, cols, rows):
         return
     new = not os.path.exists(path) or os.path.getsize(path) == 0
     with open(path, "a", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore")
+        w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore", lineterminator="\n")
         if new:
             w.writeheader()
         for r in rows:
@@ -177,7 +177,7 @@ def ensure_files(out_dir):
         p = os.path.join(out_dir, name)
         if not os.path.exists(p) or os.path.getsize(p) == 0:
             with open(p, "w", newline="", encoding="utf-8") as f:
-                csv.writer(f).writerow(cols)
+                csv.writer(f, lineterminator="\n").writerow(cols)
 
 
 # ------------------------------------------------------------------ the trading rules
@@ -302,6 +302,8 @@ def run_check(now=None, out_dir=FORWARD_DIR, fetch=None, record_type="forward", 
     forward_start = cal.to_ist(forward_start or cfg.FORWARD_START + " 09:15")
     ensure_files(out_dir)
     st = load_state(out_dir)
+    if st["last_bar"] is None:
+        st["forward_start"] = forward_start.strftime("%Y-%m-%d")   # the record states its own start date
     st["last_run_ist"] = _fmt(now)
     summary = {"status": "OK", "now": _fmt(now), "events": [], "trades": [], "bars": 0, "signal": None}
 
