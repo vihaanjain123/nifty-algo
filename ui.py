@@ -411,7 +411,7 @@ TEMPLATES["learn.html"] = r"""{% extends "base.html" %}
 TEMPLATES["settings.html"] = r"""{% extends "base.html" %}
 {% block content %}
 <h1>Settings</h1>
-<p class="lede">Set up email so the app can tell you when the signal changes.</p>
+<p class="lede">Set up email for the daily summary and for a warning if the forward test's hourly checks stop. Trade and signal alerts for the forward test are sent by the GitHub Actions workflow, using the repository's secrets.</p>
 <div class="bento section-gap">
   {% if public_site %}
   <div class="s7 card offset">
@@ -436,7 +436,7 @@ TEMPLATES["settings.html"] = r"""{% extends "base.html" %}
   {% endif %}
   <div class="s5 stack">
     <div class="card line"><h3>Where your data is kept</h3><p class="small">Practice trades, the algorithm account and your email settings are saved in a folder called <b>niftyalgo_data</b> on the computer running this app. On a free web host that folder can be wiped when the app restarts, so keep the email values in the host's environment settings instead.</p></div>
-    <div class="card line"><h3>How often it checks</h3><p class="small">Every hour the app reads the latest NIFTY candle, updates the signal, lets the algorithm account act, and sends an alert if the signal changes to Buy or Short. This only happens while the app is running.</p></div>
+    <div class="card line"><h3>How often it checks</h3><p class="small">The forward test runs on GitHub Actions 5 minutes after every hourly NSE candle closes, whether or not this app is running, and emails entries, exits, signal changes and errors. While this app is running it also refreshes the signal on screen every hour and emails a warning if the forward test has had no successful check for 3 market hours.</p></div>
   </div>
 </div>
 {% endblock %}
