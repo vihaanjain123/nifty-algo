@@ -14,8 +14,7 @@ import yfinance as yf
 import algo_core as core
 import storage
 
-START_CASH = 100000.0
-COST_PER_SIDE = 0.0003
+from strategy_config import COST_PER_SIDE, STARTING_CAPITAL as START_CASH  # noqa: E402
 
 
 def _file(sid):

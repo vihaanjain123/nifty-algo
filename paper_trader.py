@@ -18,9 +18,7 @@ from datetime import datetime
 import algo_core as core
 import storage
 
-STARTING_CAPITAL = 100000.0
-MIN_ALLOC, MAX_ALLOC = 20.0, 80.0
-COST_PER_SIDE = 0.0003
+from strategy_config import COST_PER_SIDE, MAX_ALLOC, MIN_ALLOC, STARTING_CAPITAL  # noqa: E402  (frozen v1.0)
 FILE = "paper_trades.json"
 
 

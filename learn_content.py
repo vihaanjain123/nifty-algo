@@ -1,4 +1,15 @@
-"""Financial-literacy content for the Learn page: glossary, lessons, candlestick guide and quiz."""
+"""Financial-literacy content for the Learn page: glossary, lessons, candlestick guide and quiz.
+
+Every number that describes the algorithm's rules is read from strategy_config.json, so this
+page can never drift away from what the code actually does.
+"""
+
+import strategy_config as cfg
+
+_ADX = f"{cfg.ADX_MIN:g}"
+_STOP = f"{cfg.TRAILING_STOP_PCT * 100:g}%"
+_COST = f"{cfg.COST_PER_SIDE * 100:g}%"
+_LO, _HI = f"{cfg.MIN_ALLOC:g}%", f"{cfg.MAX_ALLOC:g}%"
 
 # term: (definition, example)
 GLOSSARY = {
@@ -24,10 +35,10 @@ GLOSSARY = {
     "RSI": ("Relative Strength Index, a number from 0 to 100 that measures how strongly price has moved up or down recently. Above 70 is often called overbought, below 30 oversold.",
             "An RSI of 80 after a sharp rally suggests the move may be tired."),
     "ADX": ("Average Directional Index, a number that measures how strong a trend is, not which way it points. Low values mean sideways, choppy markets; higher values mean a clear trend.",
-            "This algorithm needs ADX above 20 before it will trade."),
+            f"This algorithm needs ADX above {_ADX} before it will trade."),
     "ATR": ("Average True Range, the typical size of a price move in one bar. It tells you how jumpy the market is right now.", "If the hourly ATR is 60 points, a 300-point stop is five normal moves away."),
     "Stop loss": ("An exit order or rule that closes a trade when the loss reaches a set amount, so one bad trade can't do too much damage.", "Buy at 100 with a stop at 98: you accept losing about 2."),
-    "Trailing stop": ("A stop loss that follows the price up (or down for a short) and never moves back. It locks in profit while the trend continues.", "This algorithm exits if price falls 1.5% from its best level since entry."),
+    "Trailing stop": ("A stop loss that follows the price up (or down for a short) and never moves back. It locks in profit while the trend continues.", f"This algorithm exits if price falls {_STOP} from its best level since entry."),
     "Position size": ("How much money you put into one trade. Position size is the main way to control risk.", "Using 40% of your capital instead of 100% means a 10% fall costs you 4% of your account."),
     "Drawdown": ("How far your account falls from its highest point to a later low. Maximum drawdown is the worst such fall.", "Account goes from 110,000 to 99,000: a drawdown of 10%."),
     "Win rate": ("The share of your closed trades that made money. By itself it is misleading: you can win 60% of trades and still lose money if the losses are bigger than the wins.", "7 winners out of 10 trades is a 70% win rate."),
@@ -85,23 +96,23 @@ LESSONS = [
      "try": ("On the dashboard chart, find where the 20-bar line crossed the 100-bar line.", "/")},
     {"id": "rsi-adx", "title": "RSI and ADX: how fast, and how clear",
      "body": ["RSI measures how strongly price has moved in one direction recently, on a scale from 0 to 100. Readings above 70 suggest a move may be stretched. This algorithm refuses to buy once RSI passes 65, because buying late into a rally is a common way to lose money.",
-              "ADX measures how clear a trend is, without saying which way it points. In a sideways market ADX is low and moving-average signals tend to fail repeatedly. The algorithm needs ADX above 20, among five checks together that keep it out of choppy markets.",
+              f"ADX measures how clear a trend is, without saying which way it points. In a sideways market ADX is low and moving-average signals tend to fail repeatedly. The algorithm needs ADX above {_ADX}, among five checks together that keep it out of choppy markets.",
               "Together they answer two different questions: 'is the move too stretched?' and 'is there a real trend at all?'"],
      "try": ("Watch the RSI and ADX numbers on the dashboard for a few hours.", "/")},
     {"id": "size", "title": "Position size: why the algorithm never uses all its money",
      "body": ["How much you put into a trade matters as much as which trade you pick. If you use 100% of your money and the market falls 10%, you lose 10% of your account. With 40% invested, the same fall costs 4%.",
-              "This app scores every signal from 0 to 100 using trend strength, how far the averages are apart, how much room RSI has, and how clear the candle pattern is. The paper trader then invests between 20% and 80% of its capital: a weak signal gets a small bet, a strong one a bigger bet, and it is never fully invested.",
+              f"This app scores every signal from 0 to 100 using trend strength, how far the averages are apart, how much room RSI has, and how clear the candle pattern is. The paper trader then invests between {_LO} and {_HI} of its capital: a weak signal gets a small bet, a strong one a bigger bet, and it is never fully invested.",
               "Choosing a size that lets you survive a string of losses is how most traders stay in the game long enough to learn."],
-     "try": ("In the Practice replay, try the same trade with 20% and with 80% and compare.", "/practice#replay")},
+     "try": (f"In the Practice replay, try the same trade with {_LO} and with {_HI} and compare.", "/practice#replay")},
     {"id": "stops", "title": "Stop losses and trailing stops",
      "body": ["A stop loss is a decision made in advance: 'if it goes this far against me, I'm out'. Making it beforehand matters, because during a losing trade it is very hard to be calm.",
-              "A trailing stop follows the price. For a long trade, the stop sits 1.5% below the highest price since entry and only ever moves up. If the trade runs, the stop climbs and locks in profit. If the market turns, you exit with most of the gain.",
-              "Stops cost something too: sometimes price dips, hits your stop, and then recovers. The algorithm waits six bars after a stop before trading again to avoid chasing back in."],
+              f"A trailing stop follows the price. For a long trade, the stop sits {_STOP} below the highest price since entry and only ever moves up. If the trade runs, the stop climbs and locks in profit. If the market turns, you exit with most of the gain.",
+              f"Stops cost something too: sometimes price dips, hits your stop, and then recovers. The algorithm waits {cfg.COOLDOWN_BARS} bars after a stop before trading again to avoid chasing back in."],
      "try": ("Replay a round and watch for 'trailing stop' in the algorithm's trade list.", "/practice#replay")},
     {"id": "costs", "title": "Costs, slippage and why small edges disappear",
      "body": ["Every trade costs money: brokerage, taxes such as STT, exchange charges, and slippage (getting a slightly worse price than you saw). Together these can be around 0.06% for a round trip on a liquid share, more on smaller ones.",
               "That sounds small, but if a strategy makes an average of 0.05% per trade before costs, it loses money after costs. Many strategies that look profitable on paper are really just paying the broker.",
-              "This app charges a simulated 0.03% per side in every paper account so the practice results are not flattering."],
+              f"This app charges a simulated {_COST} per side in every paper account so the practice results are not flattering."],
      "try": ("Make a trade in the Practice portfolio and read the cost mentioned in the confirmation.", "/practice")},
     {"id": "backtest", "title": "Backtesting honestly",
      "body": ["A backtest replays a strategy on past data. The trap is overfitting: if you keep adjusting settings until the past looks great, you have taught the strategy the past, not the future.",
@@ -124,7 +135,7 @@ QUIZ = [
      "why": "Win rate ignores size. A few big losses can wipe out many small wins, which is why profit factor matters."},
     {"q": "You short a share at 100 and it rises to 120. What happened?", "options": ["You made 20", "You lost 20", "You broke even", "You made 120"], "answer": 1,
      "why": "A short profits when the price falls. Rising 20 against you means a loss of 20 per share."},
-    {"q": "Why does the paper trader use only 20% to 80% of its capital?", "options": ["To save brokerage", "So no single trade can do too much damage", "It can't see the whole balance", "Because the exchange requires it"], "answer": 1,
+    {"q": f"Why does the paper trader use only {_LO} to {_HI} of its capital?", "options": ["To save brokerage", "So no single trade can do too much damage", "It can't see the whole balance", "Because the exchange requires it"], "answer": 1,
      "why": "Smaller positions limit how much one wrong trade can cost, and the signal strength decides where in the range it lands."},
     {"q": "What is overfitting?", "options": ["Trading too often", "Tuning a strategy so closely to the past that it fails on new data", "Holding too many stocks", "Using too many indicators"], "answer": 1,
      "why": "An overfitted strategy has learned the noise in old data, not a lasting pattern."},
