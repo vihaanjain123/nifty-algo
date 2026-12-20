@@ -1,0 +1,1 @@
+trade_id,strategy_version,record_type,direction,signal_time_ist,entry_time_ist,entry_price,strength,position_size_pct,capital_used_inr,units,initial_stop,stop_level_at_exit,exit_signal_time_ist,exit_time_ist,exit_price,exit_reason,bars_held,fees_inr,pnl_inr,pnl_pct,running_capital_inr

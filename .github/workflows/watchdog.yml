@@ -1,0 +1,29 @@
+# Independent watchdog: emails if the hourly check has not succeeded for 3+ market hours.
+# Runs at 11:10-16:10 IST (05:40-10:40 UTC), Mon-Fri. It can't help if GitHub Actions is down
+# entirely - the Render site's own watchdog and the Proof page's red/green dot cover that.
+name: Forward test - watchdog
+
+on:
+  schedule:
+    - cron: "40 5-10 * * 1-5"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - env:
+          EMAIL_SENDER: ${{ secrets.EMAIL_SENDER }}
+          EMAIL_PASSWORD: ${{ secrets.EMAIL_PASSWORD }}
+          EMAIL_RECEIVER: ${{ secrets.EMAIL_RECEIVER }}
+        run: python watchdog.py

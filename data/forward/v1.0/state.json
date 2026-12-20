@@ -1,0 +1,18 @@
+{
+  "strategy_version": "1.0",
+  "forward_start": "2027-01-04",
+  "capital": 100000.0,
+  "position": null,
+  "pending": null,
+  "cooldown": 0,
+  "last_bar": null,
+  "last_signal_side": null,
+  "next_trade_id": 1,
+  "bh_units": null,
+  "bh_start_price": null,
+  "checks_completed": 0,
+  "bars_processed": 0,
+  "last_success_ist": null,
+  "last_run_ist": null,
+  "last_gap_alert_ist": null
+}

@@ -337,3 +337,11 @@ def test_commit_message_and_email_describe_the_check():
     subject, body = fe.email_for(s)
     assert "Exit" in subject and "-120.50" in body
     assert "exit LONG #3" in fe.commit_message(s)
+
+
+def test_signal_flicker_during_a_trade_is_logged_but_not_emailed():
+    flicker = {"status": "OK", "now": "t", "signal": "HOLD",
+               "events": [{"type": "SIGNAL", "from": "LONG", "to": "HOLD", "time": "t", "price": 1.0, "in_position": True}]}
+    assert fe.email_for(flicker) is None
+    flicker["events"][0]["in_position"] = False
+    assert "Signal change" in fe.email_for(flicker)[0]

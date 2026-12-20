@@ -388,7 +388,8 @@ def run_check(now=None, out_dir=FORWARD_DIR, fetch=None, record_type="forward", 
             if a["side"] != st["last_signal_side"]:
                 if st["last_signal_side"] is not None:
                     summary["events"].append({"type": "SIGNAL", "from": st["last_signal_side"], "to": a["side"],
-                                              "time": _fmt(t), "price": a["price"]})
+                                              "time": _fmt(t), "price": a["price"],
+                                              "in_position": bool(st["position"] or st["pending"])})
                 st["last_signal_side"] = a["side"]
             summary["signal"] = a["side"]
         close = float(bar["Close"])
@@ -457,7 +458,9 @@ def email_for(summary):
             lines.append(f"EXIT #{e['trade_id']}: {e['direction']} closed at {e['price']:,.2f} ({e['time']} IST), "
                          f"reason: {e['reason']}, P&L Rs{e['pnl']:,.2f} ({e['pnl_pct']:+.2f}%), "
                          f"capital now Rs{e['capital']:,.2f}")
-        elif e["type"] == "SIGNAL":
+        elif e["type"] == "SIGNAL" and not e.get("in_position"):
+            # While a trade is open the raw signal can flicker every hour; entries and exits are
+            # emailed anyway, so only email signal changes while flat (all are still logged).
             kinds.append("Signal change")
             lines.append(f"Signal changed {e['from']} -> {e['to']} on the {e['time']} candle (close {e['price']:,.2f})")
         elif e["type"] == "RECOVERED":

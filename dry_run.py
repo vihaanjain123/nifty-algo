@@ -45,6 +45,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--days", type=int, default=5)
     ap.add_argument("--snapshot", action="store_true")
+    ap.add_argument("--out", help="output folder (default data/dry_run/v1.0)")
     args = ap.parse_args(argv)
 
     data, source = load_data(args.snapshot)
@@ -53,18 +54,21 @@ def main(argv=None):
     days = sorted({t.normalize() for t in complete.index})[-args.days:]
     start = days[0] + pd.Timedelta(hours=9, minutes=15)
 
-    if os.path.isdir(fe.DRY_RUN_DIR):
-        shutil.rmtree(fe.DRY_RUN_DIR)
-    print(f"DRY RUN (backtest) using {source}: {days[0].date()} to {days[-1].date()}, output {fe.DRY_RUN_DIR}")
+    out = os.path.abspath(args.out) if args.out else fe.DRY_RUN_DIR
+    if os.path.abspath(out).startswith(os.path.abspath(os.path.join(fe.ROOT, "data", "forward"))):
+        raise SystemExit("Refusing to write a dry run into the forward record.")
+    if os.path.isdir(out):
+        shutil.rmtree(out)
+    print(f"DRY RUN (backtest) using {source}: {days[0].date()} to {days[-1].date()}, output {os.path.relpath(out, fe.ROOT)}")
 
     for t in check_times(days):
-        s = fe.run_check(now=t, out_dir=fe.DRY_RUN_DIR, fetch=lambda n: data[data.index <= n],
+        s = fe.run_check(now=t, out_dir=out, fetch=lambda n: data[data.index <= n],
                          record_type=RECORD_TYPE, forward_start=start)
         flag = "  <-- " + "; ".join(f"{e['type']} {e.get('direction', '')}".strip() for e in s["events"]) if s["events"] else ""
         print(f"  check {s['now']}: {s['status']:7} {s.get('headline', '')}{flag}")
 
-    trades = pd.read_csv(os.path.join(fe.DRY_RUN_DIR, "trades.csv"))
-    st = fe.load_state(fe.DRY_RUN_DIR)
+    trades = pd.read_csv(os.path.join(out, "trades.csv"))
+    st = fe.load_state(out)
     print(f"\nCompleted trades: {len(trades)}")
     if len(trades):
         print(trades.to_string(index=False))

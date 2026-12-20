@@ -1,0 +1,67 @@
+# The forward paper test. Runs strategy v1.0 once an hour while NSE is open and commits the
+# result, so the repository's commit history is a timestamped record of every check.
+#
+# NSE candles (IST): 09:15 10:15 11:15 12:15 13:15 14:15 15:15 - they close on the next hour,
+# and the last one at 15:30. Each run is 5 minutes after a candle closes. IST = UTC + 5:30:
+#   10:20-15:20 IST  ->  04:50-09:50 UTC  ("50 4-9 * * 1-5")
+#   15:35 IST        ->  10:05 UTC        ("5 10 * * 1-5")
+#   17:00 IST        ->  11:30 UTC        safety net: catches up if an earlier run was delayed or dropped
+# GitHub's scheduler is often 5-30 minutes late; the engine processes every candle that closed
+# since the last run, so a late or missing run never loses a candle. Holidays are logged as skips.
+name: Forward test - hourly check
+
+on:
+  schedule:
+    - cron: "50 4-9 * * 1-5"
+    - cron: "5 10 * * 1-5"
+    - cron: "30 11 * * 1-5"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: forward-record          # never two runs writing the record at once
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0         # full history, so verify_log.py can compare against every past commit
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+
+      - name: Run one check (strategy v1.0)
+        id: run
+        env:
+          EMAIL_SENDER: ${{ secrets.EMAIL_SENDER }}
+          EMAIL_PASSWORD: ${{ secrets.EMAIL_PASSWORD }}
+          EMAIL_RECEIVER: ${{ secrets.EMAIL_RECEIVER }}
+        run: python run_forward.py --message-file "$RUNNER_TEMP/commit_msg.txt"
+
+      - name: Commit the record
+        if: always()
+        run: |
+          git config user.name "niftyalgo-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/forward
+          if git diff --cached --quiet; then echo "Nothing new to commit"; exit 0; fi
+          msg="$(cat "$RUNNER_TEMP/commit_msg.txt" 2>/dev/null || echo "Signal check (no message)")"
+          git commit -m "$msg" -m "Automated forward-test check by GitHub Actions run ${GITHUB_RUN_ID}. Strategy v1.0."
+          for i in 1 2 3 4; do
+            git push && exit 0
+            sleep $((2 ** i)); git pull --rebase
+          done
+          exit 1
+
+      - name: Verify the whole record
+        if: always()
+        continue-on-error: true
+        run: python verify_log.py | tee -a "$GITHUB_STEP_SUMMARY"
