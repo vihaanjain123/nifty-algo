@@ -156,26 +156,22 @@ def _load_hourly():
         return df, True
 
 
-def _drop_incomplete(df):
+def _drop_incomplete(df, now=None):
     """Hourly candles are only used once they have closed, so the algorithm never acts on half a candle."""
+    import nse_calendar as cal
     try:
-        tz = df.index.tz
-        now = pd.Timestamp.now(tz=tz) if tz is not None else pd.Timestamp.now()
-        last = df.index[-1]
-        end = min(last + pd.Timedelta(hours=1), last.normalize() + pd.Timedelta(hours=15, minutes=30))
-        return df.iloc[:-1] if end > now else df
+        if len(df) == 0:
+            return df
+        now = cal.to_ist(now) if now is not None else cal.now_ist()
+        return df.iloc[:-1] if cal.bar_close(df.index[-1]) > now else df
     except Exception:
         return df
 
 
 def market_is_open(now=None):
-    """Whether NSE is in its regular trading hours (9:15am-3:30pm IST, Monday to Friday)."""
-    now = now or pd.Timestamp.now(tz="Asia/Kolkata")
-    if now.weekday() >= 5:
-        return False
-    opens = now.replace(hour=9, minute=15, second=0, microsecond=0)
-    closes = now.replace(hour=15, minute=30, second=0, microsecond=0)
-    return opens <= now <= closes
+    """Whether NSE is in its regular trading hours (9:15am-3:30pm IST, Mon-Fri, not a holiday)."""
+    import nse_calendar as cal
+    return cal.market_is_open(now)
 
 
 def _refresh_in_background():
@@ -366,6 +362,20 @@ def analyze(df, i=None):
         "lean": lean.title(), "conditions": conditions, "passed": sum(1 for c_ in conditions if c_["ok"]),
         "not_choppy": bool(not_choppy), "not_recovering": bool(not_recovering),
         "uptrend": bool(uptrend), "downtrend": bool(downtrend),
+        "atr10": atr10, "pattern": pattern,
+        # Every individual filter, so the forward-test log can show exactly why it did or didn't trade.
+        "filters": {
+            "adx_strong": bool(adx_strong), "ma_separated": bool(ma_separated),
+            "not_oscillating": bool(not_oscillating), "atr_justified": bool(atr_justified),
+            "swing_meaningful": bool(swing_meaningful), "not_choppy": bool(not_choppy),
+            "not_recovering": bool(not_recovering), "uptrend": bool(uptrend), "downtrend": bool(downtrend),
+            "ma20_above_ma100": bool(ma_signal), "ma20_below_ma100": bool(ma_signal_short),
+            "close_above_ma20": bool(close > ma20), "close_below_ma20": bool(close < ma20),
+            "rsi_ok_long": bool(good_rsi), "rsi_ok_short": bool(bad_rsi),
+            "candle_ok_long": bool(good_candle and no_upper_rej), "candle_ok_short": bool(bad_candle and no_lower_rej),
+        },
+        "ma_separation_pct": round(ma_separation, 3), "ma20_crosses": crosses,
+        "net_move_10": round(net_move, 2),
     }
 
 
