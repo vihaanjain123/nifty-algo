@@ -23,10 +23,14 @@ not real money, and nothing in this app is a recommendation to buy or sell anyth
 
 - **Home** (`/`) - the live signal, the six plain-English checks behind it, a 60-second
   tour, and an honest account of how the rules were tested.
-- **Dashboard** (`/dashboard`) - the same signal with a full candlestick chart and the
-  algorithm's own live paper-trading account.
+- **Dashboard** (`/dashboard`) - the same signal with a full candlestick chart and a
+  summary of the forward paper test.
+- **Proof** (`/proof`) - the forward paper test of strategy v1.0: every trade (wins and
+  losses alike), an equity curve against NIFTY buy-and-hold, the indicator values behind
+  each trade, neutral statistics, system health and CSV export. See
+  [Forward paper test](#forward-paper-test-strategy-v10).
 - **Practice** (`/practice`) - buy and sell real Indian stocks with Rs1,00,000 of virtual
-  money, watch the algorithm's account do its own thing, and try **Replay**: trade a hidden
+  money, see the forward test's summary, and try **Replay**: trade a hidden
   120-hour-plus stretch of real NIFTY history, one hour at a time, against the same rules
   that drive the dashboard. Dates stay masked ("Day 3, 11:15") until the round ends, so you
   can't just remember what happened.
@@ -37,14 +41,22 @@ not real money, and nothing in this app is a recommendation to buy or sell anyth
 
 ## How the algorithm works (and how honest the results are)
 
-The rules are in [`algo_core.py`](algo_core.py): three moving averages (20/100/400-bar),
+Every number is in [`strategy_config.json`](strategy_config.json) (strategy **v1.0**, frozen
+on 20 Dec 2026, git tag `strategy-v1.0-frozen`); the rules that use them are in
+[`algo_core.py`](algo_core.py): three moving averages (20/100/400-bar),
 RSI, ADX and five "is this market choppy" checks, plus eight candlestick patterns. A trade
 needs six conditions to agree. Positions size from 20% to 80% of capital based on a 0-100
 signal strength score, exit on a 1.5% trailing stop or when the moving averages cross back,
 always hold at least 6 bars, and wait 6 bars after a stop before trading again. A simulated
 cost of 0.03% per side is charged on every trade, in every account, everywhere in this app.
-[`tests/test_algo_constants.py`](tests/test_algo_constants.py) fails the build if any of
-these numbers ever drift by accident.
+Signals are read only from fully closed hourly candles, and every entry and exit fills at the
+**next** candle's open. [`tests/test_algo_constants.py`](tests/test_algo_constants.py) fails
+the build if any of these numbers ever drift by accident.
+
+The live thresholds (ADX above 20 and four other choppy-market settings) are looser than the
+ones used in the backtests below (ADX above 28). They were changed on 15 Dec 2026, before the
+freeze, so that the live demo trades more often; the backtests found the win rate stayed near
+47% either way. The forward test is the honest check of the frozen v1.0 settings.
 
 **The honest result:** in a locked three-period test across 25 liquid NIFTY stocks -
 training, then validation, then one look at a final period the rules had never been tuned
@@ -79,9 +91,90 @@ python3 scripts/update_snapshot.py
 ### Running the tests
 
 ```bash
-pip install pytest   # not a runtime dependency, so it isn't in requirements.txt
-python3 -m pytest tests/
+pip install -r requirements-tools.txt   # adds pytest and matplotlib (not needed on Render)
+python3 -m pytest
 ```
+
+## Forward paper test (strategy v1.0)
+
+The real test of the strategy: from **4 January 2027** (`forward_start` in
+`strategy_config.json`), strategy v1.0 paper-trades the NIFTY 50 live, with Rs1,00,000 of
+paper money, and every hourly check is committed to this repository. Nothing is backfilled.
+
+**How it runs.** The GitHub Actions workflow
+[`forward-check.yml`](.github/workflows/forward-check.yml) runs 5 minutes after every NSE
+hourly candle closes (10:20 to 15:20 and 15:35 IST, Monday to Friday, plus a 17:00 IST
+catch-up run). Each run calls `run_forward.py`, which calls `forward_engine.run_check()`,
+the only code that ever writes the record:
+
+1. Download the NIFTY hourly candles (3 tries with backoff). Empty, broken, or stale data,
+   a weekend or an NSE holiday becomes a `SKIPPED: reason` row and nothing else happens.
+2. Process every closed candle since the last run, in order (a late or missed run catches
+   up instead of losing candles). An order decided on one candle fills at the next
+   candle's open.
+3. Append the results to `data/forward/v1.0/` and commit them with a message like
+   `Signal check 2027-01-12 11:20 IST: HOLD`.
+4. Email entries, exits, signal changes (while no trade is open) and errors.
+
+| File in `data/forward/v1.0/` | Contents |
+|---|---|
+| `trades.csv` | trade_id, strategy version, signal/entry/exit times (IST), entry and exit price, direction, strength, position size %, capital used, units, initial stop and the stop at exit, exit reason, bars held, fees, P&L in Rs and %, running capital |
+| `signals_log.csv` | every hourly check: price, MA20/100/400, RSI, ADX, ATR, every filter's result, the signal, and what the algorithm did |
+| `equity_curve.csv` | portfolio value after every candle, next to NIFTY buy-and-hold started the same day with the same Rs1,00,000 |
+| `heartbeat.log` | one line per run |
+
+The Render site, the local app and `make_evidence.py` all read these files from GitHub
+(`record.py`), so every version shows the same trades. A separate watchdog workflow and the
+web server both email if no check succeeds for 3 market hours. `data/backups/` holds a
+weekly snapshot, and `evidence/YYYY-MM/` a monthly evidence pack (`make_evidence.py`): an
+equity-curve PNG, the month's trades, statistics and a short markdown summary.
+
+**Dry runs are kept separately.** `python dry_run.py` replays recent real candles through
+the same code path with a simulated clock and writes to `data/dry_run/`, labelled
+`backtest/dry-run`. Those rows never count towards the forward record.
+
+**Changing the rules** means a new version: a new `version` and `forward_start` in
+`strategy_config.json`, a new record folder (`data/forward/v1.1/`) and a new git tag. The
+v1.0 record is never rewritten. The engine refuses to write into a folder that belongs to
+another version.
+
+## How to verify this record
+
+You don't have to trust me. Anyone can check the record:
+
+1. **Commits are timestamped by GitHub.** Every check is a separate commit made by the
+   GitHub Actions bot, and each one names the workflow run that made it. The run logs on
+   the repository's **Actions** tab show the same checks happening at the same times. The
+   repository is public, so its history can be cloned and compared by anyone at any time.
+2. **Trades are append-only.** Past rows are never edited or deleted, and losing trades are
+   stored and shown exactly like winning ones.
+3. **Run the checker yourself:**
+
+   ```bash
+   git clone https://github.com/vihaanjain123/nifty-algo && cd nifty-algo
+   pip install -r requirements.txt
+   python verify_log.py
+   ```
+
+   `verify_log.py` prints PASS/FAIL for:
+   - gaps in the hourly checks;
+   - duplicated checks or trades;
+   - edited or removed rows, by comparing every CSV with every earlier committed version;
+   - every rule, recomputed for every trade: position size inside 20-80% and equal to
+     20% + 60% x strength/100, fills at the open of the candle after the signal, at least
+     6 bars held, trailing-stop exits that really crossed the stop, fees, P&L, running
+     capital, and no entry during the cooldown.
+
+   The same report is attached to every workflow run.
+4. **The rules can't drift.** The strategy's numbers live in one file, frozen at the git tag
+   `strategy-v1.0-frozen`. `git diff strategy-v1.0-frozen -- strategy_config.json` shows
+   any later change (there should be none).
+
+Limits, stated honestly: the repository owner could in principle rewrite git history. That
+would show up as a forced update, as commit times that don't match the Actions run logs,
+and as a mismatch with any copy someone else cloned earlier. GitHub's scheduler can also
+run late or skip a run; the engine catches up, and `verify_log.py` reports any gap rather
+than hiding it.
 
 ## Deploying on Render
 
@@ -98,8 +191,13 @@ python3 -m pytest tests/
 6. Deploy. Render sets `RENDER=true` automatically, which switches the app into its
    public-site behaviour (see below) - you don't need to set anything for that yourself.
 7. Keep **Instance Type: Free**. The free plan's disk is wiped on every restart, which is
-   fine here: nothing the app writes to disk (practice accounts, the algorithm's account,
-   signal history) needs to survive a restart for the app to work correctly.
+   fine here: the forward-test record lives in this GitHub repository, not on Render, and
+   the site reads it from GitHub. Nothing else the app writes (practice accounts, signal
+   history) needs to survive a restart.
+8. Under **Settings -> Build & Deploy -> Build Filters**, add the ignored paths
+   `data/forward/**`, `data/backups/**`, `data/dry_run/**` and `evidence/**`
+   (`render.yaml` already does this on a Blueprint deploy). Otherwise every hourly record
+   commit would redeploy the site.
 
 Render's free plan spins the service down after inactivity; the first visitor after that
 will see a short "warming up" moment rather than a blank page or an error, because the data
@@ -118,21 +216,32 @@ Copy `.env.example` to `.env` for local use, or set these in Render's dashboard.
 | `SECRET_KEY` | Recommended on a host | Signs the session cookie that keeps each visitor's Practice/Replay account separate. If unset, the app makes up a random one at startup, which just means everyone's practice account resets whenever the server restarts. |
 | `NIFTYALGO_PUBLIC_SITE` | No | Set to `1` to force the public-site behaviour outside Render. Render sets `RENDER=true` itself, so you don't need this there. |
 | `PORT` | Set by Render | Which port the server binds to. |
+| `NIFTYALGO_RECORD_SOURCE` | No | Where the site reads the forward record: `auto` (default: GitHub, falling back to the local copy), `remote` or `local`. |
+| `NIFTYALGO_REPO` | No | `owner/repo` to read the record from. Default `vihaanjain123/nifty-algo`. |
 
 **Public-site behaviour:** on Render (or with `NIFTYALGO_PUBLIC_SITE=1`), the Settings page
 becomes read-only and email can only be configured through the environment variables above -
 no visitor can type in credentials that would be saved and used for everyone. Each visitor's
 Practice portfolio and Replay round are kept separate automatically (by the session cookie
-above); the single "Algorithm account" shown on the Dashboard and Practice pages is shared
-by every visitor on purpose, since it represents the one live algorithm rather than a
-personal sandbox - anyone can reset it.
+above). The forward-test record is the same for everyone and cannot be changed or reset
+from the website.
 
 ## Repository structure
 
 ```
+strategy_config.json    Every strategy v1.0 parameter (frozen) - read via strategy_config.py
+forward_engine.py       The forward test: one hourly check, next-open fills, append-only CSVs
+run_forward.py          What the GitHub workflow runs each hour (one check + emails)
+watchdog.py             Emails if hourly checks stop (separate workflow)
+record.py               Reads the forward record from GitHub for the site and tools; stats
+verify_log.py           Audits the record: gaps, duplicates, edits (vs git), every rule
+make_evidence.py        Monthly evidence pack -> evidence/YYYY-MM/
+dry_run.py              Replays recent real candles through the live path -> data/dry_run/
+nse_calendar.py         NSE hours, holidays (data/nse_holidays.csv) and the hourly candle grid
+notify.py               Gmail alerts from environment variables / GitHub secrets
 app.py                 Flask routes, email, the hourly scheduler
 algo_core.py            The trading rules, indicators and data loading/fallback - no web code
-paper_trader.py         The simulated trading account used by the live algorithm and Replay
+paper_trader.py         The simulated trading account used by Replay
 practice_trader.py      Your Practice stock portfolio
 replay.py                The hidden-history Replay mode
 storage.py               Tiny JSON file storage
@@ -140,10 +249,14 @@ learn_content.py        Lessons, glossary, candlestick guide, quiz
 ui.py / ui_assets.py    HTML templates, CSS and JS (kept as Python strings - no template folder)
 backtest_hourly.py       Single-instrument (NIFTY) backtest used for results_summary.txt
 backtest_multi.py       The 25-stock, three-period, locked-final-test backtest
-data/                   The saved offline snapshot of NIFTY hourly candles
+data/forward/v1.0/      THE forward record (written only by GitHub Actions)
+data/dry_run/           Dry runs, labelled backtest/dry-run - not part of the record
+data/backups/           Weekly snapshots of the record
+data/                   Also the saved offline snapshot of NIFTY hourly candles
+.github/workflows/      Hourly check, watchdog, weekly backup + evidence, tests
 static/                 Vendored plotly.min.js (so the chart works without any CDN)
 scripts/update_snapshot.py  Refreshes the offline snapshot
-tests/                  pytest - algorithm constants, trading rules, replay secrecy, data fallback
+tests/                  pytest - every trading rule, no look-ahead, bad data, calendar, verifier, Proof page
 archive/                Early scripts from building this project, kept for the record
 ```
 
