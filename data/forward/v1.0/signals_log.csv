@@ -3,3 +3,4 @@ check_time_ist,bar_time_ist,status,note,strategy_version,record_type,open,high,l
 2026-12-20 10:07,,SKIPPED,SKIPPED: market closed - weekend,1.0,forward,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,FLAT,0
 2026-12-25 17:21,,SKIPPED,SKIPPED: market closed - NSE holiday (Christmas),1.0,forward,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,FLAT,0
 2026-12-25 22:43,,SKIPPED,SKIPPED: market closed - NSE holiday (Christmas),1.0,forward,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,FLAT,0
+2026-12-25 23:23,,SKIPPED,SKIPPED: market closed - NSE holiday (Christmas),1.0,forward,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,FLAT,0
